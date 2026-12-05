@@ -1,0 +1,25 @@
+// One API, two backends: the desktop app calls Rust through Tauri,
+// the browser build calls the same Rust code compiled to WebAssembly.
+import type { Network, PingResult } from './types';
+
+export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+export const engineName = isDesktop ? 'Rust engine (native)' : 'Rust engine (WebAssembly)';
+
+let wasm: Promise<typeof import('../wasm/netsim_wasm.js')> | null = null;
+function loadWasm() {
+  wasm ??= import('../wasm/netsim_wasm.js').then(async (m) => { await m.default(); return m; });
+  return wasm;
+}
+
+export async function ping(network: Network, srcId: string, dstIp: string): Promise<PingResult> {
+  const net = { devices: network.devices, links: network.links };
+  if (isDesktop) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<PingResult>('ping', { network: net, srcId, dstIp });
+  }
+  const m = await loadWasm();
+  return JSON.parse(m.ping(JSON.stringify(net), srcId, dstIp));
+}
+
+/** Load the engine early so the first ping is instant. */
+export function warmUp() { if (!isDesktop) loadWasm().catch(() => {}); }

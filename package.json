@@ -1,0 +1,30 @@
+{
+  "name": "wirebench",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Dark mode network sandbox (working name). Rust engine, Svelte UI, Tauri desktop shell.",
+  "scripts": {
+    "wasm": "wasm-pack build crates/netsim-wasm --target web --out-dir ../../src/wasm --release --no-pack",
+    "dev": "npm run wasm && vite",
+    "build": "npm run wasm && vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "cargo test --workspace",
+    "tauri": "tauri",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "^2.13.0",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1"
+  }
+}
