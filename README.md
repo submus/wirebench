@@ -1,4 +1,4 @@
-# Wirebench (working name)
+# Wirebench
 
 A simplified, dark-mode-first network sandbox. Drag in PCs, switches and routers,
 cable them, set IP addresses, and watch pings travel hop by hop.
