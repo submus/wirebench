@@ -8,5 +8,6 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
-  build: { target: 'es2022', outDir: 'dist' },
+  // pdf.js is large but only loads when a PDF is opened.
+  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 1200 },
 });

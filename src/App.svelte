@@ -1,6 +1,9 @@
 <script lang="ts">
   import Canvas from './components/Canvas.svelte';
   import Inspector from './components/Inspector.svelte';
+  import LabPanel from './components/LabPanel.svelte';
+  import LabPicker from './components/LabPicker.svelte';
+  import { lab, recheck, restoreLab } from './lib/lab.svelte';
   import { app, addDevice, setMode, removeSelected, clearAll, loadExample, replaceNet, sendPing, setTheme, log, toast } from './lib/store.svelte';
   import { ICONS, TYPES } from './lib/devices';
   import { validIp } from './lib/ip';
@@ -21,10 +24,18 @@
   // Auto-scroll the log.
   $effect(() => { app.logs.length; tick().then(() => logEl && (logEl.scrollTop = logEl.scrollHeight)); });
 
-  onMount(() => { setTheme(app.theme); warmUp(); requestAnimationFrame(() => canvas.fit()); });
+  onMount(() => { setTheme(app.theme); warmUp(); restoreLab(); requestAnimationFrame(() => canvas.fit()); });
+
+  // Re-check lab goals whenever anything in the network changes (snapshot reads it deeply).
+  let checkT: ReturnType<typeof setTimeout>;
+  $effect(() => { if (!lab.def) return; $state.snapshot(app.net); clearTimeout(checkT); checkT = setTimeout(recheck, 250); });
+  // Fit the canvas to a freshly opened lab.
+  $effect(() => { lab.def?.id; requestAnimationFrame(() => canvas?.fit()); });
+  const labDone = $derived(lab.results.filter((r) => r.ok).length);
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
+    if (lab.picker) return;
     if (t.matches('input,select,textarea')) { if (e.key === 'Enter' && t.id === 'pingTo') sendPing(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { removeSelected(); e.preventDefault(); }
     else if (e.key === 'c' || e.key === 'C') setMode('connect');
@@ -64,6 +75,11 @@
     </div>
     <div class="spacer"></div>
     <span class="engine"><span class="dot" style="background:var(--ok)"></span>{engineName}</span>
+    {#if lab.def && !lab.open}
+      <button class="btn labchip" onclick={() => (lab.open = true)} title="Show the lab panel"><span class="dot" style="background:{lab.completed ? 'var(--ok)' : 'var(--warn)'}"></span>{lab.def.title} · {labDone}/{lab.def.goals.length}</button>
+    {/if}
+    <button class="btn" class:on={lab.picker} onclick={() => (lab.picker = true)}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /><path d="M9 8h7M9 11.5h5" /></svg>Labs</button>
     <button class="btn" onclick={example}>Load example</button>
     <button class="btn" onclick={clearAll}>Clear</button>
     <button class="btn" onclick={exportNet}>Export</button>
@@ -74,7 +90,7 @@
     </button>
   </header>
 
-  <div class="main">
+  <div class="main" class:withlab={lab.open}>
     <div class="palette">
       <div class="label">Devices</div>
       {#each kinds as k}
@@ -84,6 +100,8 @@
         </div>
       {/each}
     </div>
+
+    {#if lab.open}<LabPanel />{/if}
 
     <div class="center">
       <Canvas bind:this={canvas} />
@@ -112,4 +130,5 @@
     </aside>
   </div>
 </div>
+{#if lab.picker}<LabPicker />{/if}
 <div class="toast" class:show={!!app.toast}>{app.toast}</div>

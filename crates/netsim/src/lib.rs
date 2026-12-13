@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub mod ip;
+pub mod lab;
 use ip::{net_of, parse_ip, same_net};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,5 +309,12 @@ pub fn ping(net: &Network, src: &str, dst_ip: &str) -> PingResult {
     Sim::new(net).ping(src, dst_ip)
 }
 
+/// Check lab goals against the current network.
+pub fn check_goals(net: &Network, goals: &[lab::Goal]) -> Vec<lab::GoalResult> {
+    lab::check_goals(net, goals)
+}
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod lab_tests;
