@@ -1,0 +1,258 @@
+{
+  "format": "wirebench-lab",
+  "version": 1,
+  "id": "branch-office-troubleshoot",
+  "title": "Troubleshoot a branch office",
+  "summary": "Staff at a small branch office cannot reach the company web server. Find and fix every fault.",
+  "level": "Beginner",
+  "minutes": 25,
+  "pdf": "labs/branch-office-troubleshoot.pdf",
+  "instructions": "## Scenario\n\nYou look after the network at a small branch office. This morning staff reported two problems: nobody can open the company web site, and one desk has no network at all. The previous technician left in a hurry and some of the configuration was never finished.\n\nYour job is to find every fault, fix it, and prove the office works again.\n\n## Addressing plan\n\n| Device | Interface | Address | Gateway |\n|---|---|---|---|\n| PC-A | eth0 | 192.168.1.10/24 | 192.168.1.1 |\n| PC-B | eth0 | 192.168.1.11/24 | 192.168.1.1 |\n| R1 | gi0/0 | 192.168.1.1/24 | |\n| R1 | gi0/1 | 10.1.1.1/30 | |\n| ISP | gi0/0 | 10.1.1.2/30 | |\n| ISP | gi0/1 | 209.165.200.225/27 | |\n| Web-Server | eth0 | 209.165.200.226/27 | 209.165.200.225 |\n\nR1 should send all traffic for outside networks to the ISP router at **10.1.1.2**. The ISP router is already set up correctly; you do not need to change it.\n\n## Part 1: Find the problems\n\n1. Compare every device on the canvas with the addressing plan. Select a device to see its settings in the inspector.\n2. Check the cabling. Every desk PC should be plugged into S1.\n3. Use **Send ping** to test step by step: first inside the LAN, then from R1 to the ISP, then to the web server. Watch where the packet stops and read the reason in the event log.\n4. Write down each fault in the questions below before you fix anything.\n\n## Part 2: Fix the network\n\nCorrect each fault you found. Change only what is needed to match the addressing plan.\n\n## Part 3: Verify\n\nThe goals at the bottom of this panel update as you work. All of them must be green. Run the pings yourself too, so you see the packets reach the web server and come back.\n\n## Part 4: Document\n\nAnswer the questions below. Your answers are saved with your progress.\n",
+  "goals": [
+    {
+      "id": "lan",
+      "text": "PC-A can reach PC-B on the office LAN",
+      "type": "ping",
+      "from": "PC-A",
+      "to": "192.168.1.11"
+    },
+    {
+      "id": "r1-web",
+      "text": "R1 can reach the web server",
+      "type": "ping",
+      "from": "R1",
+      "to": "209.165.200.226"
+    },
+    {
+      "id": "pca-web",
+      "text": "PC-A can reach the web server",
+      "type": "ping",
+      "from": "PC-A",
+      "to": "209.165.200.226"
+    },
+    {
+      "id": "pcb-web",
+      "text": "PC-B can reach the web server",
+      "type": "ping",
+      "from": "PC-B",
+      "to": "209.165.200.226"
+    }
+  ],
+  "questions": [
+    {
+      "id": "faults",
+      "text": "List each fault you found, the device it was on, and how you spotted it."
+    },
+    {
+      "id": "changes",
+      "text": "Write down every change you made to fix the network."
+    },
+    {
+      "id": "reflect",
+      "text": "You checked every device before changing anything. When would it be better to fix one fault at a time and re-test?"
+    }
+  ],
+  "network": {
+    "devices": [
+      {
+        "id": "pca",
+        "type": "pc",
+        "name": "PC-A",
+        "x": -400,
+        "y": -120,
+        "ifaces": {
+          "eth0": {
+            "ip": "192.168.1.10",
+            "prefix": 24
+          }
+        },
+        "gw": "192.168.1.254",
+        "routes": []
+      },
+      {
+        "id": "pcb",
+        "type": "pc",
+        "name": "PC-B",
+        "x": -400,
+        "y": 120,
+        "ifaces": {
+          "eth0": {
+            "ip": "192.168.1.11",
+            "prefix": 24
+          }
+        },
+        "gw": "192.168.1.1",
+        "routes": []
+      },
+      {
+        "id": "s1",
+        "type": "switch",
+        "name": "S1",
+        "x": -200,
+        "y": 0,
+        "ifaces": {
+          "p1": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p2": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p3": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p4": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p5": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p6": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p7": {
+            "ip": "",
+            "prefix": 24
+          },
+          "p8": {
+            "ip": "",
+            "prefix": 24
+          }
+        },
+        "gw": "",
+        "routes": []
+      },
+      {
+        "id": "r1",
+        "type": "router",
+        "name": "R1",
+        "x": 0,
+        "y": 0,
+        "ifaces": {
+          "g0": {
+            "ip": "192.168.1.1",
+            "prefix": 24
+          },
+          "g1": {
+            "ip": "10.1.1.5",
+            "prefix": 30
+          },
+          "g2": {
+            "ip": "",
+            "prefix": 24
+          },
+          "g3": {
+            "ip": "",
+            "prefix": 24
+          }
+        },
+        "gw": "",
+        "routes": []
+      },
+      {
+        "id": "isp",
+        "type": "router",
+        "name": "ISP",
+        "x": 200,
+        "y": 0,
+        "ifaces": {
+          "g0": {
+            "ip": "10.1.1.2",
+            "prefix": 30
+          },
+          "g1": {
+            "ip": "209.165.200.225",
+            "prefix": 27
+          },
+          "g2": {
+            "ip": "",
+            "prefix": 24
+          },
+          "g3": {
+            "ip": "",
+            "prefix": 24
+          }
+        },
+        "gw": "",
+        "routes": [
+          {
+            "net": "192.168.1.0",
+            "prefix": 24,
+            "via": "10.1.1.1"
+          }
+        ]
+      },
+      {
+        "id": "web",
+        "type": "pc",
+        "name": "Web-Server",
+        "x": 400,
+        "y": 0,
+        "ifaces": {
+          "eth0": {
+            "ip": "209.165.200.226",
+            "prefix": 27
+          }
+        },
+        "gw": "209.165.200.225",
+        "routes": []
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "a": {
+          "dev": "pca",
+          "port": "eth0"
+        },
+        "b": {
+          "dev": "s1",
+          "port": "p1"
+        }
+      },
+      {
+        "id": "l2",
+        "a": {
+          "dev": "s1",
+          "port": "p8"
+        },
+        "b": {
+          "dev": "r1",
+          "port": "g0"
+        }
+      },
+      {
+        "id": "l3",
+        "a": {
+          "dev": "r1",
+          "port": "g1"
+        },
+        "b": {
+          "dev": "isp",
+          "port": "g0"
+        }
+      },
+      {
+        "id": "l4",
+        "a": {
+          "dev": "isp",
+          "port": "g1"
+        },
+        "b": {
+          "dev": "web",
+          "port": "eth0"
+        }
+      }
+    ],
+    "seq": {
+      "pc": 2,
+      "switch": 1,
+      "router": 2
+    }
+  }
+}

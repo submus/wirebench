@@ -11,6 +11,7 @@ cable them, set IP addresses, and watch pings travel hop by hop.
 | Desktop app | Tauri 2 (Rust) | `src-tauri` |
 | Browser build | Same Rust engine compiled to WebAssembly | `crates/netsim-wasm` |
 | UI | Svelte 5 + TypeScript + Vite | `src` |
+| Labs | `.wblab` files + goal checks in the engine | `public/labs`, `crates/netsim/src/lab.rs` |
 
 The UI sends the network to the engine and gets back the path each packet takes
 and, if it fails, why. On desktop it calls Rust natively through Tauri; in the
@@ -40,6 +41,12 @@ npm run check          # Svelte + TypeScript type check
 3. Ping `10.0.0.11` (PC-4). The reply fails because PC-4 has no gateway. Select PC-4, set gateway `10.0.0.1`, try again.
 
 Shortcuts: `C` cable mode, `V` select, `Del` remove, `Esc` cancel, scroll to zoom, drag empty space to pan.
+
+## Labs
+Click **Labs** to open a guided exercise. The lab panel shows the instructions, a PDF
+worksheet, goals that tick themselves off as you fix the network, and questions to answer.
+Progress and answers survive a reload, and **Leave lab** brings your own canvas back.
+You can also open any PDF to read beside the canvas. Lab file format: [docs/labs.md](docs/labs.md).
 
 ## What the engine models
 - Layer 2: switches flood within a segment (loops in switch cabling are handled).
