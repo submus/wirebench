@@ -1,7 +1,8 @@
 import type { Device, Kind, Link, Network } from './types';
-import { TYPES } from './devices';
+import { TYPES, isHost } from './devices';
 import { validIp } from './ip';
 import { ping as enginePing } from './engine';
+import { normalizeNet } from './normalize';
 
 export type Selection = { kind: 'dev' | 'link'; id: string } | null;
 export type LogLine = { t: string; msg: string; cls: 'ok' | 'bad' | 'info' | 'warn' };
@@ -15,7 +16,7 @@ const emptyNet = (): Network => ({ devices: [], links: [], seq: {} });
 function loadNet(): Network {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE) || 'null');
-    if (s?.devices && s?.links) return { seq: {}, ...s };
+    if (s?.devices && s?.links) return normalizeNet({ seq: {}, ...s });
   } catch { /* ignore */ }
   return emptyNet();
 }
@@ -53,8 +54,8 @@ const freePort = (d: Device) => TYPES[d.type].ports.find((p) => !linkAt(d.id, p)
 
 export function ipLabel(d: Device) {
   if (d.type === 'switch') return `${linksOf(d.id).length}/8 ports`;
-  if (d.type === 'pc') return validIp(d.ifaces.eth0.ip) ? `${d.ifaces.eth0.ip.trim()}/${d.ifaces.eth0.prefix}` : 'no IP';
-  const n = TYPES.router.ports.filter((p) => validIp(d.ifaces[p].ip)).length;
+  if (isHost(d.type)) return validIp(d.ifaces.eth0.ip) ? `${d.ifaces.eth0.ip.trim()}/${d.ifaces.eth0.prefix}` : d.dhcp ? 'DHCP: no lease' : 'no IP';
+  const n = Object.values(d.ifaces).filter((f) => validIp(f.ip)).length;
   return n ? `${n} interface${n > 1 ? 's' : ''} up` : 'not configured';
 }
 
@@ -147,7 +148,7 @@ function makeDevice(type: Kind, x: number, y: number): Device {
   app.net.seq[type] = (app.net.seq[type] || 0) + 1;
   const ifaces: Device['ifaces'] = {};
   TYPES[type].ports.forEach((p) => (ifaces[p] = { ip: '', prefix: 24 }));
-  return { id: uid(), type, name: `${TYPES[type].prefix}-${app.net.seq[type]}`, x: Math.round(x), y: Math.round(y), ifaces, gw: '', routes: [] };
+  return { id: uid(), type, name: `${TYPES[type].prefix}-${app.net.seq[type]}`, x: Math.round(x), y: Math.round(y), ifaces, gw: '', routes: [], dhcp: false, dns: '', pools: [], records: [] };
 }
 export function addDevice(type: Kind, x: number, y: number) {
   const d = makeDevice(type, x, y);
@@ -191,7 +192,7 @@ export function clearAll() {
 }
 /** Load a whole new network as a new document (no undo back past this point). */
 export function replaceNet(n: Network, name?: string, path: string | null = null) {
-  app.net = { ...n, seq: n.seq ?? {} }; selectNone(); app.pick = null;
+  app.net = normalizeNet({ ...n, seq: n.seq ?? {} }); selectNone(); app.pick = null;
   resetDoc(name, path);
 }
 
@@ -302,12 +303,12 @@ export function duplicate() { if (copySelection(true)) paste(); }
 
 /* ---------- ping + animation ---------- */
 let pktSeq = 0;
-function flash(id: string | undefined, cls: 'flash' | 'flashbad', ms: number) {
+export function flash(id: string | undefined, cls: 'flash' | 'flashbad', ms: number) {
   if (!id) return;
   app.flash[id] = cls;
   setTimeout(() => { if (app.flash[id] === cls) delete app.flash[id]; }, ms);
 }
-function animate(path: string[], color: string): Promise<void> {
+export function animate(path: string[], color: string): Promise<void> {
   return new Promise((res) => {
     if (path.length < 2) return res();
     const id = ++pktSeq;

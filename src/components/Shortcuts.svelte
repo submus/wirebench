@@ -4,7 +4,7 @@
   const groups = $derived<[string, [string, string][]][]>([
     ['File', [[`${MOD}S`, 'Save'], [`${S}${MOD}S`, 'Save as'], [`${MOD}O`, 'Open'], [`${MOD}N`, 'New (desktop app)']]],
     ['Edit', [[`${MOD}Z`, 'Undo'], [mac ? '⇧⌘Z' : 'Ctrl+Y', 'Redo'], [`${MOD}C / ${MOD}X / ${MOD}V`, 'Copy, cut, paste'], [`${MOD}D`, 'Duplicate'], [`${MOD}A`, 'Select all'], ['Del', 'Remove selection'], ['Arrows', 'Nudge (hold Shift for bigger steps)']]],
-    ['Canvas', [['V / C', 'Select / Cable tool'], ['Drag empty space', 'Box select'], [`Shift+click`, 'Add or remove from selection'], ['Space+drag, right-drag', 'Pan'], ['Scroll, pinch', 'Zoom'], [`${MOD}+ / ${MOD}−`, 'Zoom in / out'], [`${MOD}0`, 'Zoom to 100%'], ['F', 'Fit everything'], ['M', 'Show or hide the overview map'], ['Esc', 'Cancel / clear selection']]],
+    ['Canvas', [['V / C', 'Select / Cable tool'], ['Drag empty space', 'Box select'], [`Shift+click`, 'Add or remove from selection'], ['Space+drag, right-drag', 'Pan'], ['Scroll, pinch', 'Zoom'], [`${MOD}+ / ${MOD}−`, 'Zoom in / out'], [`${MOD}0`, 'Zoom to 100%'], ['F', 'Fit everything'], ['M', 'Show or hide the overview map'], ['T', 'Terminal for the selected device'], ['Esc', 'Cancel / clear selection']]],
   ]);
 </script>
 

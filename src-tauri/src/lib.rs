@@ -12,6 +12,12 @@ fn check_goals(network: netsim::Network, goals: Vec<netsim::lab::Goal>) -> Vec<n
     netsim::check_goals(&network, &goals)
 }
 
+/// Run one command in a device's terminal.
+#[tauri::command]
+fn run_command(network: netsim::Network, dev_id: String, line: String) -> netsim::cli::Output {
+    netsim::run_command(&network, &dev_id, &line)
+}
+
 /// Read a topology file the user picked in the open dialog.
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
@@ -28,7 +34,7 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![ping, check_goals, read_text_file, write_text_file])
+        .invoke_handler(tauri::generate_handler![ping, check_goals, run_command, read_text_file, write_text_file])
         .run(tauri::generate_context!())
         .expect("error while running Wirebench");
 }

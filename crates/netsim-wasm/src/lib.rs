@@ -15,3 +15,10 @@ pub fn check_goals(network_json: &str, goals_json: &str) -> Result<String, JsErr
     let goals: Vec<netsim::lab::Goal> = serde_json::from_str(goals_json)?;
     Ok(serde_json::to_string(&netsim::check_goals(&net, &goals))?)
 }
+
+/// Runs one terminal command on a device, returns the output as JSON.
+#[wasm_bindgen]
+pub fn run_command(network_json: &str, dev_id: &str, line: &str) -> Result<String, JsError> {
+    let net: netsim::Network = serde_json::from_str(network_json)?;
+    Ok(serde_json::to_string(&netsim::run_command(&net, dev_id, line))?)
+}

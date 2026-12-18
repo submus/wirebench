@@ -3,6 +3,8 @@
   import Inspector from './components/Inspector.svelte';
   import LabPanel from './components/LabPanel.svelte';
   import LabPicker from './components/LabPicker.svelte';
+  import Terminal from './components/Terminal.svelte';
+  import { openTerminal } from './lib/terminal.svelte';
   import AskDialog from './components/AskDialog.svelte';
   import Shortcuts from './components/Shortcuts.svelte';
   import { lab, recheck, restoreLab } from './lib/lab.svelte';
@@ -22,7 +24,7 @@
   let logEl: HTMLDivElement;
   let menu = $state(false);
   let help = $state(false);
-  const kinds: Kind[] = ['pc', 'switch', 'router'];
+  const kinds: Kind[] = ['pc', 'server', 'switch', 'router'];
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const MOD = mac ? '⌘' : 'Ctrl+';
 
@@ -101,6 +103,7 @@
     else if (k === 'v') setMode('select');
     else if (k === 'f') canvas.fit();
     else if (k === 'm') setMinimap(!app.minimap);
+    else if (k === 't' && app.sel?.kind === 'dev') { openTerminal(app.sel.id); e.preventDefault(); }
     else if (e.key === '?') help = !help;
     else if (e.key === 'Escape') { if (app.pick) app.pick = null; else if (app.mode === 'connect') setMode('select'); else selectNone(); }
   }
@@ -188,7 +191,7 @@
         <h3>Send ping</h3>
         <div class="field"><label for="pingFrom">From</label>
           <select id="pingFrom" bind:value={app.ping.from}>
-            {#each sources as d (d.id)}<option value={d.id}>{d.name}{d.type === 'pc' && validIp(d.ifaces.eth0.ip) ? ` (${d.ifaces.eth0.ip.trim()})` : ''}</option>
+            {#each sources as d (d.id)}<option value={d.id}>{d.name}{d.type !== 'router' && validIp(d.ifaces.eth0.ip) ? ` (${d.ifaces.eth0.ip.trim()})` : ''}</option>
             {:else}<option value="">No PCs or routers yet</option>{/each}
           </select></div>
         <div class="field"><label for="pingTo">To (IP address)</label>
@@ -200,6 +203,7 @@
     </aside>
   </div>
 </div>
+<Terminal />
 {#if lab.picker}<LabPicker />{/if}
 {#if help}<Shortcuts {MOD} {mac} onclose={() => (help = false)} />{/if}
 {#if ask.open}<AskDialog />{/if}

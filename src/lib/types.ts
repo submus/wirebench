@@ -1,16 +1,39 @@
 // Mirrors the Rust types in crates/netsim/src/lib.rs. x/y and seq are UI-only.
-export type Kind = 'pc' | 'switch' | 'router';
-export interface Iface { ip: string; prefix: number }
+export type Kind = 'pc' | 'server' | 'switch' | 'router';
+/** Router keys like `g0.10` are sub-interfaces: they use 802.1Q tag `vlan` on port `g0`. */
+export interface Iface {
+  ip: string; prefix: number;
+  /** Switch ports. */
+  mode?: 'access' | 'trunk';
+  /** Switch access VLAN, or a router sub-interface's tag. Default 1. */
+  vlan?: number;
+  /** Trunk: untagged VLAN (default 1) and allowed VLANs (empty = all). */
+  native?: number; allowed?: number[];
+  shutdown?: boolean;
+  /** Router: DHCP relay target. */
+  helper?: string;
+}
 export interface Route { net: string; prefix: number; via: string }
+export interface Pool { name: string; net: string; prefix: number; start: string; end: string; gateway: string; dns: string }
+export interface DnsRecord { name: string; ip: string }
 export interface Device {
   id: string; type: Kind; name: string; x: number; y: number;
   ifaces: Record<string, Iface>; gw: string; routes: Route[];
+  /** Hosts: address from DHCP, and the DNS server to ask. */
+  dhcp: boolean; dns: string;
+  /** DHCP pools served (routers, servers) and DNS records answered (servers). */
+  pools: Pool[]; records: DnsRecord[];
 }
 export interface End { dev: string; port: string }
 export interface Link { id: string; a: End; b: End }
 export interface Network { devices: Device[]; links: Link[]; seq: Record<string, number> }
 
 export interface Trace { ok: boolean; path: string[]; reason?: string; at?: string }
+export interface Lease { ip: string; prefix: number; gateway: string; dns: string; server: string; pool: string; relay?: string }
+/** Terminal output. Mirrors crates/netsim/src/cli.rs. */
+export interface CliLine { text: string; cls: 'out' | 'ok' | 'bad' | 'hint' | 'head' }
+export interface CliAnim { path: string[]; kind: 'request' | 'reply' | 'fail' | 'dhcp' | 'dns' }
+export interface CliOutput { lines: CliLine[]; anims: CliAnim[]; lease?: Lease; release: boolean; clear: boolean }
 export interface PingResult { ok: boolean; request: Trace; reply?: Trace; message: string; routersCrossed: number }
 
 // Lab files (.wblab). Goal checks mirror crates/netsim/src/lab.rs. See docs/labs.md.
@@ -18,7 +41,9 @@ export type GoalCheck =
   | { type: 'ping'; from: string; to: string; expect?: boolean }
   | { type: 'cable'; a: string; b: string }
   | { type: 'address'; device: string; port?: string; ip: string; prefix?: number }
-  | { type: 'gateway'; device: string; ip: string };
+  | { type: 'gateway'; device: string; ip: string }
+  | { type: 'dhcp'; device: string; subnet?: string }
+  | { type: 'resolve'; from: string; name: string; ip?: string };
 export type Goal = { id: string; text: string } & GoalCheck;
 export interface GoalResult { id: string; ok: boolean; detail?: string }
 export interface Question { id: string; text: string }

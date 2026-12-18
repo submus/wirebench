@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { app, dev, linkAt, otherEnd, removeSelected, save, toast, log, arrange, duplicate, copySelection } from '../lib/store.svelte';
-  import { TYPES } from '../lib/devices';
-  import { validIp, netOf, maskStr, PREFIXES } from '../lib/ip';
+  import { app, dev, removeSelected, save, toast, log, arrange, duplicate, copySelection } from '../lib/store.svelte';
+  import { TYPES, isHost } from '../lib/devices';
+  import { validIp, netOf } from '../lib/ip';
+  import { openTerminal } from '../lib/terminal.svelte';
+  import HostAddress from './config/HostAddress.svelte';
+  import SwitchPorts from './config/SwitchPorts.svelte';
+  import RouterIfaces from './config/RouterIfaces.svelte';
+  import DhcpPools from './config/DhcpPools.svelte';
+  import DnsRecords from './config/DnsRecords.svelte';
 
   const d = $derived(app.sel?.kind === 'dev' ? dev(app.sel.id) : undefined);
   const link = $derived(app.sel?.kind === 'link' ? app.net.links.find((l) => l.id === app.sel!.id) : undefined);
-  const bad = (v: string) => v.trim() !== '' && !validIp(v);
-  const peer = (id: string, p: string) => { const l = linkAt(id, p); return l ? dev(otherEnd(l, id, p).dev) : undefined; };
 
   let rNet = $state(''), rVia = $state('');
   function addRoute() {
@@ -21,12 +25,6 @@
   }
 </script>
 
-{#snippet prefixSelect(iface: { prefix: number })}
-  <select class="mono prefix" bind:value={iface.prefix} onchange={save}>
-    {#each PREFIXES as p}<option value={p} title={maskStr(p)}>/{p}</option>{/each}
-  </select>
-{/snippet}
-
 {#if app.multi.length > 1}
   {@const ds = app.multi.map(dev).filter((x) => !!x)}
   {@const ids = new Set(app.multi)}
@@ -34,7 +32,7 @@
   <div class="card">
     <h3>{ds.length} devices selected</h3>
     <div class="small muted" style="margin-bottom:10px">
-      {#each (['pc', 'switch', 'router'] as const) as k}{@const n = ds.filter((x) => x!.type === k).length}{#if n}<span class="pill" style="margin:0 6px 6px 0"><span class="dot" style="background:{TYPES[k].color}"></span>{n} {TYPES[k].label}{n > 1 ? (k === 'switch' ? 'es' : 's') : ''}</span>{/if}{/each}
+      {#each (['pc', 'server', 'switch', 'router'] as const) as k}{@const n = ds.filter((x) => x!.type === k).length}{#if n}<span class="pill" style="margin:0 6px 6px 0"><span class="dot" style="background:{TYPES[k].color}"></span>{n} {TYPES[k].label}{n > 1 ? (k === 'switch' ? 'es' : 's') : ''}</span>{/if}{/each}
       <div>{inner} cable{inner === 1 ? '' : 's'} between them</div>
     </div>
     <h3>Arrange</h3>
@@ -53,42 +51,19 @@
 {:else if d}
   {@const T = TYPES[d.type]}
   <div class="card">
-    <h3><span class="dot" style="background:{T.color}"></span>{T.label}</h3>
+    <h3><span class="dot" style="background:{T.color}"></span>{T.label}
+      <button class="btn sm term-btn" title="Open this device's terminal (T)" onclick={() => openTerminal(d.id)}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5M12 19h8" /></svg>Terminal</button></h3>
     <div class="field"><label for="fName">Name</label><input id="fName" type="text" bind:value={d.name} oninput={save} /></div>
-    {#if d.type === 'pc'}
-      <div class="row">
-        <div class="field"><label for="fIp">IP address</label>
-          <input id="fIp" type="text" class="mono" class:invalid={bad(d.ifaces.eth0.ip)} bind:value={d.ifaces.eth0.ip} oninput={save} placeholder="192.168.1.10" /></div>
-        <div class="field" style="flex:.8"><label for="fPf">Mask</label>{@render prefixSelect(d.ifaces.eth0)}</div>
-      </div>
-      <div class="field"><label for="fGw">Default gateway</label>
-        <input id="fGw" type="text" class="mono" class:invalid={bad(d.gw)} bind:value={d.gw} oninput={save} placeholder="192.168.1.1" /></div>
-      <div class="small muted">Port: <span class="mono">eth0</span> · {#if linkAt(d.id, 'eth0')}<span style="color:var(--ok)">connected</span>{:else}not connected{/if}</div>
+    {#if isHost(d.type)}
+      <HostAddress {d} />
     {:else if d.type === 'switch'}
-      <div class="small muted" style="margin-bottom:8px">Switches forward frames inside one network and need no IP.</div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
-        {#each T.ports as p}
-          {@const o = peer(d.id, p)}
-          <div class="pill" title={o ? o.name : 'free'} style="justify-content:center"><span class="dot" style="background:{o ? 'var(--ok)' : 'var(--faint)'}"></span>{p.slice(1)}</div>
-        {/each}
-      </div>
+      <SwitchPorts {d} />
     {/if}
   </div>
 
   {#if d.type === 'router'}
-    <div class="card">
-      <h3>Interfaces</h3>
-      {#each T.ports as p}
-        {@const o = peer(d.id, p)}
-        <div class="iface">
-          <div class="head"><b>{T.portLabel(p)}</b><span class="pill"><span class="dot" style="background:{o ? 'var(--ok)' : 'var(--faint)'}"></span>{o ? 'to ' + o.name : 'unplugged'}</span></div>
-          <div class="row">
-            <div class="field" style="margin:0"><input type="text" class="mono" class:invalid={bad(d.ifaces[p].ip)} bind:value={d.ifaces[p].ip} oninput={save} placeholder="IP address" aria-label="{T.portLabel(p)} IP" /></div>
-            <div class="field" style="margin:0;flex:.8">{@render prefixSelect(d.ifaces[p])}</div>
-          </div>
-        </div>
-      {/each}
-    </div>
+    <RouterIfaces {d} />
     <div class="card routes">
       <h3>Static routes</h3>
       <table><tbody>
@@ -106,6 +81,8 @@
       </div>
     </div>
   {/if}
+  {#if d.type === 'router' || d.type === 'server'}<DhcpPools {d} />{/if}
+  {#if d.type === 'server'}<DnsRecords {d} />{/if}
   <div class="card"><button class="btn" onclick={removeSelected}>Remove {T.label.toLowerCase()}</button></div>
 {:else if link}
   {@const a = dev(link.a.dev)!}
@@ -123,6 +100,11 @@
   <div class="card"><h3>Quick guide</h3>
     <ol class="small muted" style="margin:0;padding-left:18px">
       <li>Drag devices onto the canvas.</li><li>Press <b>C</b> and click two devices to cable them.</li>
-      <li>Give each PC an IP, mask and gateway.</li><li>Give the router one IP per connected network.</li><li>Send a ping and watch the packets.</li>
+      <li>Give each PC an IP, mask and gateway, or switch it to DHCP.</li><li>Give the router one IP per connected network.</li><li>Send a ping and watch the packets.</li>
+      <li>Select a device and press <b>T</b> for its terminal: try <span class="mono">help</span>.</li>
     </ol></div>
 {/if}
+
+<style>
+  .term-btn { margin-left: auto; display: inline-flex; gap: 5px; align-items: center; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 500; }
+</style>
