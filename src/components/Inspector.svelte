@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, dev, linkAt, otherEnd, removeSelected, save, toast, log } from '../lib/store.svelte';
+  import { app, dev, linkAt, otherEnd, removeSelected, save, toast, log, arrange, duplicate, copySelection } from '../lib/store.svelte';
   import { TYPES } from '../lib/devices';
   import { validIp, netOf, maskStr, PREFIXES } from '../lib/ip';
 
@@ -27,7 +27,30 @@
   </select>
 {/snippet}
 
-{#if d}
+{#if app.multi.length > 1}
+  {@const ds = app.multi.map(dev).filter((x) => !!x)}
+  {@const ids = new Set(app.multi)}
+  {@const inner = app.net.links.filter((l) => ids.has(l.a.dev) && ids.has(l.b.dev)).length}
+  <div class="card">
+    <h3>{ds.length} devices selected</h3>
+    <div class="small muted" style="margin-bottom:10px">
+      {#each (['pc', 'switch', 'router'] as const) as k}{@const n = ds.filter((x) => x!.type === k).length}{#if n}<span class="pill" style="margin:0 6px 6px 0"><span class="dot" style="background:{TYPES[k].color}"></span>{n} {TYPES[k].label}{n > 1 ? (k === 'switch' ? 'es' : 's') : ''}</span>{/if}{/each}
+      <div>{inner} cable{inner === 1 ? '' : 's'} between them</div>
+    </div>
+    <h3>Arrange</h3>
+    <div class="arrange">
+      <button class="btn" onclick={() => arrange('row')}>Line up in a row</button>
+      <button class="btn" onclick={() => arrange('column')}>Line up in a column</button>
+      <button class="btn" onclick={() => arrange('spread-x')} disabled={ds.length < 3}>Space evenly ↔</button>
+      <button class="btn" onclick={() => arrange('spread-y')} disabled={ds.length < 3}>Space evenly ↕</button>
+    </div>
+  </div>
+  <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn" onclick={() => copySelection()}>Copy</button>
+    <button class="btn" onclick={duplicate}>Duplicate</button>
+    <button class="btn danger" onclick={removeSelected}>Remove {ds.length} devices</button>
+  </div>
+{:else if d}
   {@const T = TYPES[d.type]}
   <div class="card">
     <h3><span class="dot" style="background:{T.color}"></span>{T.label}</h3>

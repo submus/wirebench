@@ -101,7 +101,7 @@ export function startLab(def: Lab, answers: Record<string, string> = {}, resume 
   }
   lab.def = def; lab.answers = answers; lab.results = []; lab.completed = false;
   lab.open = true; lab.tab = 'guide'; lab.picker = false;
-  if (!resume) { replaceNet(normalize(structuredClone(def.network))); app.ping = { from: '', to: '' }; }
+  if (!resume) { replaceNet(normalize(structuredClone(def.network)), def.title); app.ping = { from: '', to: '' }; }
   loadLabPdf(def);
   persist();
   if (!resume) log(`Started lab: ${def.title}. ${def.goals.length} goals to reach.`, 'warn');
