@@ -34,9 +34,17 @@ pub fn same_net(a: &str, b: &str, prefix: u8) -> bool {
     }
 }
 
+pub fn to_ip(n: u32) -> String {
+    format!("{}.{}.{}.{}", n >> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255)
+}
+
 pub fn net_of(ip: &str, prefix: u8) -> String {
-    let n = parse_ip(ip).unwrap_or(0) & mask(prefix);
-    format!("{}.{}.{}.{}/{}", n >> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, prefix)
+    format!("{}/{}", to_ip(parse_ip(ip).unwrap_or(0) & mask(prefix)), prefix)
+}
+
+/// Dotted mask, e.g. 24 -> 255.255.255.0.
+pub fn mask_str(prefix: u8) -> String {
+    to_ip(mask(prefix))
 }
 
 #[cfg(test)]

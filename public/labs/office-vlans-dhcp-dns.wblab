@@ -1,0 +1,303 @@
+{
+ "format": "wirebench-lab",
+ "version": 1,
+ "id": "office-vlans-dhcp-dns",
+ "title": "Split an office into VLANs",
+ "summary": "Put staff and guests in separate VLANs, route between them on one cable, and get DHCP and DNS working across the router.",
+ "level": "Intermediate",
+ "minutes": 30,
+ "instructions": "## Scenario\n\nA small office is splitting its network in two: **staff** desks in VLAN 10 and a **guest** desk in VLAN 20. Everything is cabled, and the server already runs DHCP and DNS for both networks. Your job is to finish the switch and the router so every desk gets an address automatically and can find the intranet by name.\n\n## Plan\n\n| VLAN | Who | Network | Gateway (on R1) |\n|---|---|---|---|\n| 10 | Staff-1, Staff-2 (SW-1 ports 1 and 2) | 192.168.10.0/24 | 192.168.10.1 |\n| 20 | Guest-1 (SW-1 port 3) | 192.168.20.0/24 | 192.168.20.1 |\n| - | Services server (R1 gi0/1) | 10.0.0.0/24 | 10.0.0.1 |\n\nR1 connects to SW-1 with **one cable** (SW-1 port 8 to R1 gi0/0) and routes between the VLANs over it.\n\n## Part 1: The switch\n\n1. Select **SW-1**. Put ports 1 and 2 in VLAN 10 and port 3 in VLAN 20.\n2. Make port 8 a **trunk**, so it carries both VLANs to the router.\n3. Open the terminal (select SW-1 and press **T**) and run `show vlan` and `show interfaces trunk` to check your work.\n\n## Part 2: The router\n\n1. Select **R1**. Under gi0/0 add a VLAN sub-interface for VLAN 10 with address 192.168.10.1/24, and one for VLAN 20 with 192.168.20.1/24.\n2. The DHCP server is on another network, so R1 has to pass the requests on. Open each sub-interface's **\u22ef** settings and set the DHCP helper to **10.0.0.10**.\n3. In R1's terminal, run `show ip interface brief` and `show ip route`.\n\n## Part 3: Verify\n\n1. Each desk PC is already set to DHCP. Select one and click **Renew lease**, or run `ipconfig /renew` in its terminal.\n2. From a PC's terminal try `nslookup intranet.office`, `ping intranet.office` and `tracert intranet.office`.\n\nThe goals at the top tick themselves off as the network starts working.\n",
+ "goals": [
+  {
+   "id": "st1",
+   "text": "Staff-1 gets a DHCP address in the staff network",
+   "type": "dhcp",
+   "device": "Staff-1",
+   "subnet": "192.168.10.0/24"
+  },
+  {
+   "id": "st2",
+   "text": "Staff-2 gets a DHCP address in the staff network",
+   "type": "dhcp",
+   "device": "Staff-2",
+   "subnet": "192.168.10.0/24"
+  },
+  {
+   "id": "gu1",
+   "text": "Guest-1 gets a DHCP address in the guest network",
+   "type": "dhcp",
+   "device": "Guest-1",
+   "subnet": "192.168.20.0/24"
+  },
+  {
+   "id": "dns",
+   "text": "Guest-1 can look up intranet.office",
+   "type": "resolve",
+   "from": "Guest-1",
+   "name": "intranet.office",
+   "ip": "10.0.0.10"
+  },
+  {
+   "id": "ping",
+   "text": "Staff-1 can reach the server",
+   "type": "ping",
+   "from": "Staff-1",
+   "to": "10.0.0.10"
+  }
+ ],
+ "questions": [
+  {
+   "id": "trunk",
+   "text": "Why does port 8 have to be a trunk, when ports 1 to 3 are access ports?"
+  },
+  {
+   "id": "helper",
+   "text": "What would happen to the guest desk if you left out the helper address on its sub-interface? Try it and describe what the terminal tells you."
+  }
+ ],
+ "network": {
+  "devices": [
+   {
+    "id": "st1",
+    "type": "pc",
+    "name": "Staff-1",
+    "x": -520,
+    "y": -170,
+    "ifaces": {
+     "eth0": {
+      "ip": "",
+      "prefix": 24
+     }
+    },
+    "gw": "",
+    "routes": [],
+    "dhcp": true,
+    "dns": "",
+    "pools": [],
+    "records": []
+   },
+   {
+    "id": "st2",
+    "type": "pc",
+    "name": "Staff-2",
+    "x": -520,
+    "y": 0,
+    "ifaces": {
+     "eth0": {
+      "ip": "",
+      "prefix": 24
+     }
+    },
+    "gw": "",
+    "routes": [],
+    "dhcp": true,
+    "dns": "",
+    "pools": [],
+    "records": []
+   },
+   {
+    "id": "gu1",
+    "type": "pc",
+    "name": "Guest-1",
+    "x": -520,
+    "y": 170,
+    "ifaces": {
+     "eth0": {
+      "ip": "",
+      "prefix": 24
+     }
+    },
+    "gw": "",
+    "routes": [],
+    "dhcp": true,
+    "dns": "",
+    "pools": [],
+    "records": []
+   },
+   {
+    "id": "sw1",
+    "type": "switch",
+    "name": "SW-1",
+    "x": -230,
+    "y": 0,
+    "ifaces": {
+     "p1": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p2": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p3": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p4": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p5": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p6": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p7": {
+      "ip": "",
+      "prefix": 24
+     },
+     "p8": {
+      "ip": "",
+      "prefix": 24
+     }
+    },
+    "gw": "",
+    "routes": [],
+    "dhcp": false,
+    "dns": "",
+    "pools": [],
+    "records": []
+   },
+   {
+    "id": "r1",
+    "type": "router",
+    "name": "R1",
+    "x": 60,
+    "y": 0,
+    "ifaces": {
+     "g0": {
+      "ip": "",
+      "prefix": 24
+     },
+     "g1": {
+      "ip": "10.0.0.1",
+      "prefix": 24
+     },
+     "g2": {
+      "ip": "",
+      "prefix": 24
+     },
+     "g3": {
+      "ip": "",
+      "prefix": 24
+     }
+    },
+    "gw": "",
+    "routes": [],
+    "dhcp": false,
+    "dns": "",
+    "pools": [],
+    "records": []
+   },
+   {
+    "id": "srv",
+    "type": "server",
+    "name": "Services",
+    "x": 360,
+    "y": 0,
+    "ifaces": {
+     "eth0": {
+      "ip": "10.0.0.10",
+      "prefix": 24
+     }
+    },
+    "gw": "10.0.0.1",
+    "routes": [],
+    "dhcp": false,
+    "dns": "",
+    "pools": [
+     {
+      "name": "staff",
+      "net": "192.168.10.0",
+      "prefix": 24,
+      "start": "192.168.10.100",
+      "end": "192.168.10.199",
+      "gateway": "192.168.10.1",
+      "dns": "10.0.0.10"
+     },
+     {
+      "name": "guest",
+      "net": "192.168.20.0",
+      "prefix": 24,
+      "start": "192.168.20.100",
+      "end": "192.168.20.199",
+      "gateway": "192.168.20.1",
+      "dns": "10.0.0.10"
+     }
+    ],
+    "records": [
+     {
+      "name": "intranet.office",
+      "ip": "10.0.0.10"
+     }
+    ]
+   }
+  ],
+  "links": [
+   {
+    "id": "l1",
+    "a": {
+     "dev": "st1",
+     "port": "eth0"
+    },
+    "b": {
+     "dev": "sw1",
+     "port": "p1"
+    }
+   },
+   {
+    "id": "l2",
+    "a": {
+     "dev": "st2",
+     "port": "eth0"
+    },
+    "b": {
+     "dev": "sw1",
+     "port": "p2"
+    }
+   },
+   {
+    "id": "l3",
+    "a": {
+     "dev": "gu1",
+     "port": "eth0"
+    },
+    "b": {
+     "dev": "sw1",
+     "port": "p3"
+    }
+   },
+   {
+    "id": "l4",
+    "a": {
+     "dev": "sw1",
+     "port": "p8"
+    },
+    "b": {
+     "dev": "r1",
+     "port": "g0"
+    }
+   },
+   {
+    "id": "l5",
+    "a": {
+     "dev": "r1",
+     "port": "g1"
+    },
+    "b": {
+     "dev": "srv",
+     "port": "eth0"
+    }
+   }
+  ],
+  "seq": {
+   "pc": 3,
+   "switch": 1,
+   "router": 1,
+   "server": 1
+  }
+ }
+}

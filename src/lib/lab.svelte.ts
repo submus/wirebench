@@ -4,6 +4,7 @@ import type { Goal, GoalResult, Lab, Network } from './types';
 import { app, log, replaceNet, toast } from './store.svelte';
 import { TYPES } from './devices';
 import { checkGoals } from './engine';
+import { normalizeNet } from './normalize';
 
 const LAB_KEY = 'wirebench-lab';
 const SANDBOX_KEY = 'wirebench-sandbox';
@@ -14,6 +15,8 @@ const MAX_STORED_PDF = 1_500_000;
 export const BUILTIN_LABS = [
   { file: 'branch-office-troubleshoot.wblab', title: 'Troubleshoot a branch office', level: 'Beginner', minutes: 25,
     summary: 'Staff cannot reach the company web server. Find the cabling, addressing and routing faults and fix them.' },
+  { file: 'office-vlans-dhcp-dns.wblab', title: 'Split an office into VLANs', level: 'Intermediate', minutes: 30,
+    summary: 'Put staff and guests in separate VLANs, route between them on one cable, and get DHCP and DNS working across the router.' },
 ];
 
 export const lab = $state({
@@ -65,10 +68,7 @@ async function loadLabPdf(def: Lab) {
 
 /** Make sure every device has every port, as the UI expects. */
 function normalize(n: Network): Network {
-  for (const d of n.devices) {
-    d.ifaces ??= {}; d.routes ??= []; d.gw ??= '';
-    for (const p of TYPES[d.type].ports) d.ifaces[p] ??= { ip: '', prefix: 24 };
-  }
+  normalizeNet(n);
   return { devices: n.devices, links: n.links, seq: n.seq ?? {} };
 }
 
@@ -101,7 +101,7 @@ export function startLab(def: Lab, answers: Record<string, string> = {}, resume 
   }
   lab.def = def; lab.answers = answers; lab.results = []; lab.completed = false;
   lab.open = true; lab.tab = 'guide'; lab.picker = false;
-  if (!resume) { replaceNet(normalize(structuredClone(def.network))); app.ping = { from: '', to: '' }; }
+  if (!resume) { replaceNet(normalize(structuredClone(def.network)), def.title); app.ping = { from: '', to: '' }; }
   loadLabPdf(def);
   persist();
   if (!resume) log(`Started lab: ${def.title}. ${def.goals.length} goals to reach.`, 'warn');

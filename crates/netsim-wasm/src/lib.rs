@@ -22,3 +22,10 @@ pub fn walkthrough(network_json: &str, src_id: &str, dst_ip: &str) -> Result<Str
     let net: netsim::Network = serde_json::from_str(network_json)?;
     Ok(serde_json::to_string(&netsim::walkthrough(&net, src_id, dst_ip))?)
 }
+
+/// Runs one terminal command on a device, returns the output as JSON.
+#[wasm_bindgen]
+pub fn run_command(network_json: &str, dev_id: &str, line: &str) -> Result<String, JsError> {
+    let net: netsim::Network = serde_json::from_str(network_json)?;
+    Ok(serde_json::to_string(&netsim::run_command(&net, dev_id, line))?)
+}

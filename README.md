@@ -1,7 +1,15 @@
 # Wirebench
 
-A simplified, dark-mode-first network sandbox. Drag in PCs, switches and routers,
+A simplified, dark-mode-first network sandbox. Drag in PCs, servers, switches and routers,
 cable them, set IP addresses, and watch pings travel hop by hop.
+
+## What it simulates
+
+- **Switches with VLANs**: each port is an access port (one VLAN) or a trunk (several VLANs, 802.1Q tagged, with an allowed list and native VLAN).
+- **Routers**: interface addresses, VLAN sub-interfaces (router on a stick), shutting interfaces down, static and default routes.
+- **DHCP**: routers and servers hand out addresses from pools; a router relays requests to a server on another network with a helper address.
+- **DNS**: servers answer for names; hosts look them up through the network.
+- **A terminal on every device** (select it and press `T`): `ping`, `tracert`, `ipconfig /renew`, `nslookup` on PCs and servers; `show ip route`, `show ip interface brief`, `show dhcp`, `show running-config` on routers; `show vlan`, `show interfaces trunk` on switches. Words can be shortened (`sh ip ro`), and failures print a *Why:* line explaining what went wrong.
 
 ## How it is built
 
@@ -41,16 +49,20 @@ npm run check          # Svelte + TypeScript type check
 3. Ping `10.0.0.11` (PC-4). The reply fails because PC-4 has no gateway. Select PC-4, set gateway `10.0.0.1`, try again.
 
 4. Click **Step through** instead of Send ping to follow the packet one hop at a time. Play, pause or step
-   with the controls on the canvas (`Space`, `←`, `→`, `Esc` to close). Each step says what the device did and
+   with the controls on the canvas (`P` plays or pauses, `←` `→` step, `Esc` closes). Each step says what the device did and
    why: which network or static route a router matched, which ports a switch used, and the TTL. The
-   **Packet hops** tab under the canvas lists every step; click one to jump to it.
+   **Packet hops** tab under the canvas lists every step; click one to jump to it. A `ping` typed in a
+   device's terminal plays the same way, and the controls stay open so you can step back through it.
 
-Shortcuts: `C` cable mode, `V` select, `Del` remove, `Esc` cancel, scroll to zoom, drag empty space to pan.
+Shortcuts: `T` opens the terminal for the selected device. Editing: drag empty space to box-select, Shift+click to add to the selection, Space+drag or right-drag to pan, scroll to zoom. Undo/redo (`Ctrl+Z` / `Ctrl+Y`), copy/cut/paste/duplicate (`Ctrl+C/X/V/D`), arrow keys nudge, `F` fits, `M` toggles the overview map. Press `?` in the app for the full list.
+
+Files: **File › Save** writes a `.wbnet` file (`Ctrl+S`). In the desktop app and in Chrome/Edge, later saves go back to the same file; other browsers download it. **File › Open** (`Ctrl+O`) or dropping a file on the canvas opens it. Older `network.wirebench.json` exports still open. The canvas is also autosaved in the browser, so a reload keeps your work.
 
 ## Labs
 Click **Labs** to open a guided exercise. The lab panel shows the instructions, a PDF
 worksheet, goals that tick themselves off as you fix the network, and questions to answer.
 Progress and answers survive a reload, and **Leave lab** brings your own canvas back.
+**Split an office into VLANs** walks through VLANs, router on a stick, DHCP relay and DNS.
 You can also open any PDF to read beside the canvas. Lab file format: [docs/labs.md](docs/labs.md).
 
 ## What the engine models

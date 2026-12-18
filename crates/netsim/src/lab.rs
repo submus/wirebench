@@ -34,6 +34,20 @@ pub enum Check {
     },
     /// A PC's default gateway must be this address.
     Gateway { device: String, ip: String },
+    /// A host must use DHCP and hold an address a DHCP server would give it,
+    /// inside `subnet` (like `192.168.20.0/24`) when given.
+    Dhcp {
+        device: String,
+        #[serde(default)]
+        subnet: Option<String>,
+    },
+    /// `from` must be able to look up `name` through DNS (and get `ip`, when given).
+    Resolve {
+        from: String,
+        name: String,
+        #[serde(default)]
+        ip: Option<String>,
+    },
 }
 fn yes() -> bool {
     true
@@ -103,6 +117,35 @@ pub fn check_goals(net: &Network, goals: &[Goal]) -> Vec<GoalResult> {
                     None => Err(format!("There is no device named {device}")),
                     Some(d) if parse_ip(&d.gw).is_some() && parse_ip(&d.gw) == parse_ip(ip) => Ok(()),
                     Some(_) => Err(format!("{device}'s gateway is not the expected address yet")),
+                },
+                Check::Dhcp { device, subnet } => match by_name(net, device) {
+                    None => Err(format!("There is no device named {device}")),
+                    Some(d) if !d.dhcp => Err(format!("{device} uses a static address")),
+                    Some(d) => {
+                        let r = crate::dhcp::request(&sim, &d.id);
+                        let have = d.ifaces.get("eth0").map(|f| f.ip.trim().to_string()).unwrap_or_default();
+                        let in_subnet = |ip: &str| match subnet.as_deref().and_then(|s| s.split_once('/')) {
+                            Some((net, pf)) => pf.parse().map(|p| crate::ip::same_net(net, ip, p)).unwrap_or(false),
+                            None => true,
+                        };
+                        match r.lease {
+                            Some(l) if l.ip == have && in_subnet(&have) => Ok(()),
+                            Some(l) if l.ip == have => Err(format!("{device} got an address on the wrong network")),
+                            Some(_) => Err(format!("{device} has not renewed its DHCP address")),
+                            None => Err(format!("{device} gets no DHCP answer")),
+                        }
+                    }
+                },
+                Check::Resolve { from, name, ip } => match by_name(net, from) {
+                    None => Err(format!("There is no device named {from}")),
+                    Some(d) => {
+                        let r = crate::dns::resolve(&sim, &d.id, name);
+                        match (&r.ip, ip) {
+                            (None, _) => Err(format!("{from} cannot look up {name}")),
+                            (Some(got), Some(want)) if parse_ip(got) != parse_ip(want) => Err(format!("{name} does not resolve to the expected address")),
+                            _ => Ok(()),
+                        }
+                    }
                 },
             };
             GoalResult { id: g.id.clone(), ok: res.is_ok(), detail: res.err() }

@@ -4,7 +4,7 @@
   --border:#222a36; --text:#E6EAF0; --muted:#8B96A5; --faint:#5a6474;
   --accent:#4CC2FF; --accent-soft:rgba(76,194,255,.14); --pkt:#FFB547;
   --ok:#4ADE80; --warn:#FFB547; --bad:#F87171;
-  --pc:#4CC2FF; --sw:#4ADE80; --rt:#C4B5FD;
+  --pc:#4CC2FF; --sw:#4ADE80; --rt:#C4B5FD; --srv:#F9A8D4;
   --node:#171C24; --node-border:#2A3341; --cable:#3a4556;
   --shadow:0 8px 30px rgba(0,0,0,.45);
 }
@@ -12,7 +12,7 @@
   --bg:#eef1f6; --canvas:#f7f8fb; --grid:#e3e7ef; --panel:#ffffff; --panel-2:#f4f6fa;
   --border:#dde2eb; --text:#141824; --muted:#5d6577; --faint:#9aa2b3;
   --accent:#0a8fd6; --accent-soft:rgba(10,143,214,.12); --pkt:#e08a00;
-  --node:#ffffff; --node-border:#d4dae6; --cable:#aab3c5;
+  --node:#ffffff; --node-border:#d4dae6; --cable:#aab3c5; --srv:#db2777;
   --shadow:0 8px 24px rgba(20,30,60,.12);
 }
 *{box-sizing:border-box}
@@ -42,7 +42,7 @@ header{display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px
 .tool svg{width:30px;height:30px}
 .center{display:grid;grid-template-rows:1fr 170px;min-height:0;min-width:0}
 .stage{position:relative;min-height:0;background:var(--canvas);overflow:hidden}
-.stage svg#canvas{width:100%;height:100%;display:block;cursor:default}
+.stage svg#canvas{width:100%;height:100%;display:block;cursor:default;user-select:none;-webkit-user-select:none;touch-action:none}
 .stage.connect svg#canvas{cursor:crosshair}
 .stage.panning svg#canvas{cursor:grabbing}
 .hint{position:absolute;left:14px;top:12px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:7px 11px;color:var(--muted);box-shadow:var(--shadow);pointer-events:none;max-width:60%}
@@ -170,6 +170,38 @@ h3.sect .faint{text-transform:none;letter-spacing:0;font-size:11px}
 .labcard .t{font-weight:650;font-size:14px}
 .modalfoot{display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid var(--border)}
 
+/* ---------- editor polish: file menu, history, selection, minimap ---------- */
+.btn:disabled{opacity:.4;cursor:default}
+.btn:disabled:hover{border-color:var(--border)}
+.btn.on{border-color:var(--accent);background:var(--accent-soft)}
+.btn.danger{color:var(--bad)}
+.filemenu{position:relative}
+.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:240px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:5px;display:flex;flex-direction:column}
+.menu button{display:flex;align-items:center;justify-content:space-between;gap:16px;border:0;background:transparent;text-align:left;padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--text)}
+.menu button:hover:not(:disabled){background:var(--accent-soft)}
+.menu button:disabled{color:var(--faint);cursor:default}
+.menu kbd,.scrow kbd{font:11px "JetBrains Mono",ui-monospace,monospace;color:var(--faint)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 2px}
+.docname{display:flex;align-items:center;gap:7px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.docname .dirty{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none}
+.histbtns{display:flex;gap:4px}
+.stage.grab svg#canvas{cursor:grab}
+.marquee{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;pointer-events:none}
+.zoom{align-items:center}
+.zoomlvl{min-width:56px;padding:6px 6px;font-size:12px;text-align:center}
+.minimap{position:absolute;right:12px;bottom:56px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:4px;line-height:0}
+.minimap svg{cursor:pointer;border-radius:8px;touch-action:none}
+.mm-wire{stroke:var(--cable);stroke-width:1}
+.mm-view{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4}
+.ask{width:min(440px,92vw)}
+.ask .modalhead{padding-bottom:16px}
+.shortcuts{width:min(760px,94vw)}
+.scgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 22px;padding:4px 20px 20px}
+.scgrid h3{margin:8px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--faint);font-weight:600}
+.scrow{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px}
+.scrow span{color:var(--muted)}
+.arrange{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+
 /* ---------- step-through ---------- */
 :root{--reply:var(--ok)}
 .pingbtns{display:grid;grid-template-columns:1fr auto;gap:8px}
@@ -243,3 +275,5 @@ h3.sect .faint{text-transform:none;letter-spacing:0;font-size:11px}
 .link.trail.reply line.wire{stroke:color-mix(in srgb,var(--reply) 45%,var(--cable))}
 .log .bar .logtab{margin-left:0;text-transform:uppercase;font-size:11px;letter-spacing:1px;padding:8px 8px 6px}
 .log .bar .logtab:first-child{margin-left:-8px}
+/* Keep the step-through bar clear of the zoom controls and overview map on the right. */
+.simbar{left:14px;transform:none;width:min(600px,calc(100% - 250px))}

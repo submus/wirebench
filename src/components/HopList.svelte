@@ -13,13 +13,13 @@
 </script>
 
 <div class="hoplist" bind:this={list}>
-  {#if !sim.hops.length}
+  {#if !sim.steps.length}
     <div class="hopempty">
       Use <b>Step through</b> in the ping card to follow a packet one hop at a time and see why each device sends it where it does.
       {#if app.ping.from && app.ping.to}<button class="btn sm" onclick={() => start()}>Step through now</button>{/if}
     </div>
   {:else}
-    {#each sim.hops as h, i}
+    {#each sim.steps as h, i}
       <button class="hop {h.phase} {h.action}" class:cur={i === sim.cursor} class:future={i > sim.cursor} onclick={() => jump(i)}>
         <span class="n mono">{i + 1}</span>
         <span class="pd" title={h.phase}></span>

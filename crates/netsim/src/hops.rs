@@ -7,7 +7,7 @@
 use serde::Serialize;
 
 use crate::ip::{net_of, parse_ip, same_net};
-use crate::{Kind, Link, PingResult, Sim, Trace};
+use crate::{port_label, Device, Kind, Link, PortMode, PingResult, Sim, Trace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,9 +32,10 @@ pub enum Action {
 }
 
 /// One step of the walkthrough. When `to` is set the packet travels along `link` to `to`.
+/// (Not to be confused with [`crate::Hop`], the layer-3 hops traceroute prints.)
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Hop {
+pub struct Step {
     pub phase: Phase,
     pub action: Action,
     /// Device doing the work in this step.
@@ -52,6 +53,9 @@ pub struct Hop {
     pub ttl: u8,
     /// 2 for switching, 3 for anything that looks at IP addresses.
     pub layer: u8,
+    /// VLAN of the frame inside a switch, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vlan: Option<u16>,
     pub summary: String,
 }
 
@@ -59,48 +63,48 @@ pub struct Hop {
 #[serde(rename_all = "camelCase")]
 pub struct Walkthrough {
     pub result: PingResult,
-    pub hops: Vec<Hop>,
+    pub steps: Vec<Step>,
 }
 
 pub const START_TTL: u8 = 64;
-
-/// Port names as the UI shows them (keep in step with `TYPES[..].portLabel` in src/lib/devices.ts).
-fn port_label(kind: Kind, port: &str) -> String {
-    match kind {
-        Kind::Pc => port.to_string(),
-        Kind::Switch => format!("port {}", port.trim_start_matches('p')),
-        Kind::Router => format!("gi0/{}", port.trim_start_matches('g')),
-    }
-}
 
 impl<'a> Sim<'a> {
     fn link_between(&self, a: &str, b: &str) -> Option<&'a Link> {
         self.net.links.iter().find(|l| (l.a.dev == a && l.b.dev == b) || (l.a.dev == b && l.b.dev == a))
     }
 
-    /// Why a router sends `dst` where it does, in a few words.
-    fn route_reason(&self, d: &crate::Device, dst: &str) -> String {
-        let rp = Self::router_ports(d);
-        if let Some((_, f)) = rp.iter().find(|(p, f)| self.link_at(&d.id, p).is_some() && same_net(&f.ip, dst, f.prefix)) {
-            return format!("{dst} is on its connected network {}", net_of(&f.ip, f.prefix));
-        }
-        match d.routes.iter().filter(|r| same_net(&r.net, dst, r.prefix)).max_by_key(|r| r.prefix) {
-            Some(r) if r.prefix == 0 => format!("no closer match, so it uses the default route via {}", r.via.trim()),
-            Some(r) => format!("{dst} matches the static route {} via {}", net_of(&r.net, r.prefix), r.via.trim()),
-            None => format!("it has a route to {dst}"),
+    /// Why a router sends `dst` where it does, in a few words, and the interface it leaves on.
+    fn route_reason(&self, d: &'a Device, dst: &str) -> (String, Option<String>) {
+        match self.egress(d, dst) {
+            Ok((k, None)) => {
+                let f = &d.ifaces[&k];
+                (format!("{dst} is on its connected network {}", net_of(&f.ip, f.prefix)), Some(k))
+            }
+            Ok((k, Some(via))) => {
+                let r = d.routes.iter().filter(|r| same_net(&r.net, dst, r.prefix)).max_by_key(|r| r.prefix);
+                let why = match r {
+                    Some(r) if r.prefix == 0 => format!("no closer match, so it uses the default route via {via}"),
+                    Some(r) => format!("{dst} matches the static route {} via {via}", net_of(&r.net, r.prefix)),
+                    None => format!("it sends it on to {via}"),
+                };
+                (why, Some(k))
+            }
+            Err(e) => (e, None),
         }
     }
 
-    fn walk(&self, t: &Trace, phase: Phase, src_ip: &str, dst_ip: &str, out: &mut Vec<Hop>) {
+    fn walk(&self, t: &Trace, phase: Phase, src_ip: &str, dst_ip: &str, out: &mut Vec<Step>) {
         let what = match phase {
             Phase::Request => "echo request",
             Phase::Reply => "echo reply",
         };
         let mut ttl = START_TTL;
         let mut in_port: Option<String> = None;
+        // 802.1Q tag on the cable the frame is on now (None = untagged).
+        let mut tag: Option<u16> = None;
         for (i, id) in t.path.iter().enumerate() {
             let Some(d) = self.dev(id) else { return };
-            let hop = |action, to: Option<&String>, link: Option<&Link>, out_port: Option<String>, ttl, layer, summary| Hop {
+            let step = |action, to: Option<&String>, link: Option<&Link>, out_port: Option<String>, ttl, layer, vlan, summary| Step {
                 phase,
                 action,
                 at: id.clone(),
@@ -112,23 +116,24 @@ impl<'a> Sim<'a> {
                 dst_ip: dst_ip.to_string(),
                 ttl,
                 layer,
+                vlan,
                 summary,
             };
 
             let Some(next) = t.path.get(i + 1) else {
                 // Last device: delivered or dropped here.
-                let h = if t.ok {
+                let s = if t.ok {
                     let s = match (phase, d.kind) {
                         (Phase::Request, Kind::Router) => format!("{} owns {dst_ip}, so it takes the {what} and answers it.", d.name),
                         (Phase::Request, _) => format!("{} sees its own address {dst_ip} and answers the {what}.", d.name),
                         (Phase::Reply, _) => format!("{} gets the {what} from {src_ip}. The ping worked.", d.name),
                     };
-                    hop(Action::Deliver, None, None, None, ttl, 3, s)
+                    step(Action::Deliver, None, None, None, ttl, 3, None, s)
                 } else {
                     let why = t.reason.clone().unwrap_or_else(|| "unknown reason".into());
-                    hop(Action::Drop, None, None, None, ttl, 3, format!("Dropped at {}: {why}.", d.name))
+                    step(Action::Drop, None, None, None, ttl, 3, None, format!("Dropped at {}: {why}.", d.name))
                 };
-                out.push(h);
+                out.push(s);
                 return;
             };
 
@@ -138,10 +143,11 @@ impl<'a> Sim<'a> {
                 Some(l) => (Some(l.b.port.clone()), Some(l.a.port.clone())),
                 None => (None, None),
             };
-            let out_lbl = mine.as_deref().map(|p| port_label(d.kind, p)).unwrap_or_else(|| "?".into());
-            let h = match (i, d.kind) {
-                (0, Kind::Pc) => {
+            let label = |k: Option<&str>| k.map(|k| port_label(d.kind, k)).unwrap_or_else(|| "?".into());
+            let s = match (i, d.kind) {
+                (0, k) if k.is_host() => {
                     let f = d.ifaces.get("eth0").cloned().unwrap_or_default();
+                    let out_lbl = label(mine.as_deref());
                     let s = if same_net(&f.ip, dst_ip, f.prefix) {
                         format!("{} builds an {what} for {dst_ip}. Same network, so it goes straight out {out_lbl}.", d.name)
                     } else {
@@ -151,25 +157,56 @@ impl<'a> Sim<'a> {
                             d.gw.trim()
                         )
                     };
-                    hop(Action::Send, Some(next), link, mine, ttl, 3, s)
-                }
-                (0, _) => {
-                    let s = format!("{} builds an {what} for {dst_ip}: {}, so out {out_lbl}.", d.name, self.route_reason(d, dst_ip));
-                    hop(Action::Send, Some(next), link, mine, ttl, 3, s)
+                    tag = None;
+                    step(Action::Send, Some(next), link, mine, ttl, 3, None, s)
                 }
                 (_, Kind::Switch) => {
-                    let from = in_port.as_deref().map(|p| port_label(Kind::Switch, p)).unwrap_or_else(|| "?".into());
-                    let s = format!("{} passes the frame from {from} out {out_lbl}. Switches do not look at IP addresses.", d.name);
-                    hop(Action::Forward, Some(next), link, mine, ttl, 2, s)
+                    let pf = |p: &Option<String>| p.as_deref().and_then(|p| d.ifaces.get(p)).cloned().unwrap_or_default();
+                    let (inf, outf) = (pf(&in_port), pf(&mine));
+                    let vlan = match inf.mode {
+                        PortMode::Access => inf.vlan,
+                        PortMode::Trunk => tag.unwrap_or(inf.native),
+                    };
+                    tag = (outf.mode == PortMode::Trunk && vlan != outf.native).then_some(vlan);
+                    let describe = |p: &Option<String>, f: &crate::Iface, tagged: bool| {
+                        let l = label(p.as_deref());
+                        match (f.mode, tagged) {
+                            (PortMode::Trunk, true) => format!("{l} (trunk, tagged {vlan})"),
+                            (PortMode::Trunk, false) => format!("{l} (trunk, untagged)"),
+                            _ => l,
+                        }
+                    };
+                    let vlans_matter = vlan != 1 || inf.mode == PortMode::Trunk || outf.mode == PortMode::Trunk;
+                    let in_tagged = inf.mode == PortMode::Trunk && vlan != inf.native;
+                    let s = if vlans_matter {
+                        format!(
+                            "{} passes the frame in VLAN {vlan} from {} out {}. Switches do not look at IP addresses.",
+                            d.name,
+                            describe(&in_port, &inf, in_tagged),
+                            describe(&mine, &outf, tag.is_some())
+                        )
+                    } else {
+                        format!("{} passes the frame from {} out {}. Switches do not look at IP addresses.", d.name, label(in_port.as_deref()), label(mine.as_deref()))
+                    };
+                    step(Action::Forward, Some(next), link, mine, ttl, 2, Some(vlan), s)
                 }
-                (_, _) => {
-                    let before = ttl;
-                    ttl = ttl.saturating_sub(1);
-                    let s = format!("{} routes it: {}, so out {out_lbl}. TTL {before} → {ttl}.", d.name, self.route_reason(d, dst_ip));
-                    hop(Action::Route, Some(next), link, mine, ttl, 3, s)
+                (i, _) => {
+                    let (why, iface) = self.route_reason(d, dst_ip);
+                    tag = iface.as_deref().filter(|k| k.contains('.')).and_then(|k| d.ifaces.get(k)).map(|f| f.vlan);
+                    let out_lbl = label(iface.as_deref().or(mine.as_deref()));
+                    let shown = iface.clone().or(mine);
+                    if i == 0 {
+                        let s = format!("{} builds an {what} for {dst_ip}: {why}, so out {out_lbl}.", d.name);
+                        step(Action::Send, Some(next), link, shown, ttl, 3, None, s)
+                    } else {
+                        let before = ttl;
+                        ttl = ttl.saturating_sub(1);
+                        let s = format!("{} routes it: {why}, so out {out_lbl}. TTL {before} → {ttl}.", d.name);
+                        step(Action::Route, Some(next), link, shown, ttl, 3, None, s)
+                    }
                 }
             };
-            out.push(h);
+            out.push(s);
             in_port = theirs;
         }
     }
@@ -178,15 +215,15 @@ impl<'a> Sim<'a> {
     pub fn walkthrough(&self, src: &str, dst_ip: &str) -> Walkthrough {
         let dst_ip = dst_ip.trim();
         let result = self.ping(src, dst_ip);
-        let mut hops = Vec::new();
+        let mut steps = Vec::new();
         if parse_ip(dst_ip).is_none() {
-            return Walkthrough { result, hops };
+            return Walkthrough { result, steps };
         }
         let src_ip = self.dev(src).map(|d| self.source_ip(d, dst_ip)).unwrap_or_default();
-        self.walk(&result.request, Phase::Request, &src_ip, dst_ip, &mut hops);
+        self.walk(&result.request, Phase::Request, &src_ip, dst_ip, &mut steps);
         if let Some(reply) = &result.reply {
-            self.walk(reply, Phase::Reply, dst_ip, &src_ip, &mut hops);
+            self.walk(reply, Phase::Reply, dst_ip, &src_ip, &mut steps);
         }
-        Walkthrough { result, hops }
+        Walkthrough { result, steps }
     }
 }

@@ -1,7 +1,7 @@
 // Step-through mode: play, pause and step a ping one hop at a time.
 // The engine returns every hop up front (see crates/netsim/src/hops.rs); this file only
 // decides which hop is on screen and how far the packet has travelled along its cable.
-import type { Hop, Network, PingResult } from './types';
+import type { Step, Network, PingResult, Walkthrough } from './types';
 import { app, dev, log, toast } from './store.svelte';
 import { validIp } from './ip';
 import { walkthrough } from './engine';
@@ -10,7 +10,7 @@ export const SPEEDS = [0.5, 1, 2] as const;
 
 export const sim = $state({
   open: false,
-  hops: [] as Hop[],
+  steps: [] as Step[],
   result: null as PingResult | null,
   /** Index of the hop on screen. */
   cursor: 0,
@@ -26,8 +26,8 @@ export const sim = $state({
   tab: 'log' as 'log' | 'hops',
 });
 
-export const current = () => sim.hops[sim.cursor] as Hop | undefined;
-export const atEnd = () => sim.cursor >= sim.hops.length - 1;
+export const current = () => sim.steps[sim.cursor] as Step | undefined;
+export const atEnd = () => sim.cursor >= sim.steps.length - 1;
 
 /** What the engine cares about: everything but positions. */
 export const netKey = (n: Network) =>
@@ -46,7 +46,7 @@ function wait(ms: number, g: number) {
   return new Promise<boolean>((res) => setTimeout(() => res(g === gen), ms));
 }
 
-function hopDuration(h: Hop) {
+function hopDuration(h: Step) {
   const a = dev(h.at), b = h.to ? dev(h.to) : undefined;
   if (!a || !b) return 0;
   return Math.max(420, Math.hypot(b.x - a.x, b.y - a.y) * 1.9) / sim.speed;
@@ -97,14 +97,21 @@ export async function start(srcId = app.ping.from, dstIp = app.ping.to.trim()) {
   try {
     const net = $state.snapshot(app.net) as Network;
     const w = await walkthrough(net, src.id, dstIp);
-    if (!w.hops.length) { log(`  ✕ ${w.result.message}`, 'bad'); return toast(w.result.message); }
-    key = netKey(net); logged = false;
-    Object.assign(sim, { open: true, hops: w.hops, result: w.result, cursor: 0, t: 0, playing: false, stale: false, src: src.id, dst: dstIp, tab: 'hops' });
-    log(`${src.name} › step through ping ${dstIp} (${w.hops.length} steps)`);
-    if (sim.hops.length === 1) finish();
+    if (!w.steps.length) { log(`  ✕ ${w.result.message}`, 'bad'); return toast(w.result.message); }
+    log(`${src.name} › step through ping ${dstIp} (${w.steps.length} steps)`);
+    load(w, src.id, dstIp, net);
   } catch (e) {
     log(`  ✕ Engine error: ${e}`, 'bad');
   }
+}
+
+/** Show a walkthrough the engine already worked out (the terminal's ping uses this), paused at the first step. */
+export function load(w: Walkthrough, srcId: string, dstIp: string, net: Network = $state.snapshot(app.net) as Network) {
+  if (!w.steps.length) return;
+  gen++;
+  key = netKey(net); logged = false;
+  Object.assign(sim, { open: true, steps: w.steps, result: w.result, cursor: 0, t: 0, playing: false, stale: false, src: srcId, dst: dstIp, tab: 'hops' });
+  if (sim.steps.length === 1) finish();
 }
 
 /** Run the same ping again on the current network. */
@@ -125,10 +132,11 @@ export function back() {
 
 export function jump(i: number) {
   pause();
-  sim.cursor = Math.max(0, Math.min(sim.hops.length - 1, i)); sim.t = 0;
+  sim.cursor = Math.max(0, Math.min(sim.steps.length - 1, i)); sim.t = 0;
 }
 
-export async function play() {
+/** Play to the end. `dwell` is the pause at each device, in ms at 1× speed. Resolves when playback stops. */
+export async function play(dwell = DWELL) {
   if (!sim.open) return;
   if (atEnd()) { sim.cursor = 0; sim.t = 0; }
   const g = ++gen;
@@ -136,7 +144,7 @@ export async function play() {
   // Resume mid-cable without the pause at the device.
   if (sim.t > 0 && !(await stepOnce(g))) { if (g === gen) sim.playing = false; return; }
   while (g === gen && !atEnd()) {
-    if (!(await wait(DWELL / sim.speed, g))) return;
+    if (!(await wait(dwell / sim.speed, g))) return;
     if (!(await stepOnce(g))) break;
   }
   if (g === gen) sim.playing = false;
@@ -145,7 +153,10 @@ export async function play() {
 export function pause() { gen++; sim.playing = false; }
 export function toggle() { if (sim.playing) pause(); else play(); }
 
+/** Terminal pings: play straight through with short stops, then leave the controls open to step back. */
+export const playThrough = () => play(160);
+
 export function close() {
   pause();
-  Object.assign(sim, { open: false, hops: [], result: null, cursor: 0, t: 0, stale: false, tab: 'log' });
+  Object.assign(sim, { open: false, steps: [], result: null, cursor: 0, t: 0, stale: false, tab: 'log' });
 }
