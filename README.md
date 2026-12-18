@@ -3,6 +3,8 @@
 A simplified, dark-mode-first network sandbox. Drag in PCs, servers, switches and routers,
 cable them, set IP addresses, and watch pings travel hop by hop.
 
+**Live demo:** https://submus.github.io/wirebench/
+
 ## What it simulates
 
 - **Switches with VLANs**: each port is an access port (one VLAN) or a trunk (several VLANs, 802.1Q tagged, with an allowed list and native VLAN).
