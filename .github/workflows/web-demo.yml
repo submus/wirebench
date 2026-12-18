@@ -1,0 +1,28 @@
+# Builds the browser version and packs it with the Debian installer.
+# Download it from the run's page under "Artifacts" (wirebench-demo).
+name: Web demo bundle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: npm install -g wasm-pack
+      - run: bash deploy/make-bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wirebench-demo
+          path: wirebench-demo.tar.gz
+          retention-days: 30

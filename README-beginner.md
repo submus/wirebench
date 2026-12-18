@@ -245,3 +245,9 @@ npm run desktop
 ```
 
 Without Git, download the ZIP again (Step 4) and repeat Steps 4 and 5.
+
+---
+
+## Putting it on a server
+
+To host the browser version on your own Debian server as a demo, see [HOSTING.md](HOSTING.md).
