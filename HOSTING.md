@@ -92,7 +92,25 @@ and run `sudo bash deploy/install-debian.sh` in it. It builds as your normal use
 | *certbot couldn't get a certificate* | The domain doesn't point at this server yet, or port 80 is blocked from the internet. |
 | Anything else | `sudo nginx -t` checks the config, `sudo journalctl -u nginx -n 50` shows nginx's log. |
 
-## Removing it
+---
+
+## Public demo on GitHub Pages
+
+Besides your own server, the GitHub workflow publishes every change to `main` to GitHub Pages, at
+`https://submus.github.io/wirebench/`. Only the built site is public; the code stays private.
+(GitHub Pages from a private repository needs a paid plan, such as GitHub Pro.)
+
+One-time setup:
+
+1. In the repository on GitHub, open **Settings → Pages**.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. Go to **Actions → Web demo bundle → Run workflow** (on `main`), or merge any change to `main`.
+
+When the run finishes, the *pages* job shows the live link. After that, every merge to `main`
+updates the public demo within a few minutes. To use your own domain, add it under
+**Settings → Pages → Custom domain**.
+
+## Removing it from your server
 
 ```bash
 sudo rm /etc/nginx/sites-enabled/wirebench /etc/nginx/sites-available/wirebench

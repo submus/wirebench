@@ -1,11 +1,22 @@
 # Builds the browser version and packs it with the Debian installer.
 # Download it from the run's page under "Artifacts" (wirebench-demo).
+# On main, it also publishes the build to GitHub Pages (Settings → Pages →
+# Source: GitHub Actions). See HOSTING.md.
 name: Web demo bundle
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   bundle:
@@ -26,3 +37,20 @@ jobs:
           name: wirebench-demo
           path: wirebench-demo.tar.gz
           retention-days: 30
+      # The site uses relative paths (base: './' in vite.config.ts), so it works
+      # under /wirebench/ on GitHub Pages without changes.
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: bundle
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
