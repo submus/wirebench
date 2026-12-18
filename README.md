@@ -48,7 +48,9 @@ npm run check          # Svelte + TypeScript type check
 2. Ping `10.0.0.10` from PC-1. The amber packet goes out, the green reply comes back.
 3. Ping `10.0.0.11` (PC-4). The reply fails because PC-4 has no gateway. Select PC-4, set gateway `10.0.0.1`, try again.
 
-Shortcuts: `T` terminal for the selected device, `C` cable mode, `V` select, `Del` remove, `Esc` cancel, scroll to zoom, drag empty space to pan.
+Shortcuts: `T` opens the terminal for the selected device. Editing: drag empty space to box-select, Shift+click to add to the selection, Space+drag or right-drag to pan, scroll to zoom. Undo/redo (`Ctrl+Z` / `Ctrl+Y`), copy/cut/paste/duplicate (`Ctrl+C/X/V/D`), arrow keys nudge, `F` fits, `M` toggles the overview map. Press `?` in the app for the full list.
+
+Files: **File › Save** writes a `.wbnet` file (`Ctrl+S`). In the desktop app and in Chrome/Edge, later saves go back to the same file; other browsers download it. **File › Open** (`Ctrl+O`) or dropping a file on the canvas opens it. Older `network.wirebench.json` exports still open. The canvas is also autosaved in the browser, so a reload keeps your work.
 
 ## Labs
 Click **Labs** to open a guided exercise. The lab panel shows the instructions, a PDF
