@@ -92,6 +92,36 @@ and run `sudo bash deploy/install-debian.sh` in it. It builds as your normal use
 | *certbot couldn't get a certificate* | The domain doesn't point at this server yet, or port 80 is blocked from the internet. |
 | Anything else | `sudo nginx -t` checks the config, `sudo journalctl -u nginx -n 50` shows nginx's log. |
 
+---
+
+## Public demo on Cloudflare Pages
+
+Besides your own server, the GitHub workflow can publish every change to `main` to
+[Cloudflare Pages](https://pages.cloudflare.com/) for free, at an address like `https://wirebench.pages.dev`.
+Your server stays private. This needs a one-time setup:
+
+1. **Make a free Cloudflare account** at <https://dash.cloudflare.com/sign-up>.
+2. **Copy your Account ID.** In the Cloudflare dashboard, open **Workers & Pages**. The Account ID is in
+   the right-hand column (it's also the long code in the dashboard's web address).
+3. **Make an API token.** Click your profile icon, then **My Profile → API Tokens → Create Token →
+   Create Custom Token**. Give it any name, and under *Permissions* choose
+   **Account → Cloudflare Pages → Edit**. Click **Continue to summary → Create Token** and copy the
+   token. Cloudflare shows it only once.
+4. **Give both to GitHub.** In the repository on GitHub, go to **Settings → Secrets and variables →
+   Actions → New repository secret** and add two secrets:
+   - `CLOUDFLARE_API_TOKEN`: the token from step 3
+   - `CLOUDFLARE_ACCOUNT_ID`: the ID from step 2
+5. **Run it.** Go to **Actions → Web demo bundle → Run workflow** (on `main`), or push any change to `main`.
+   The *Publish to Cloudflare Pages* step prints the live address at the end of its log.
+
+The first run creates a Pages project called `wirebench`. If that `pages.dev` name is taken, Cloudflare
+adds a few characters to it. The log and **Workers & Pages** in the dashboard show the real address.
+To pick another name, add a repository **variable** (same Settings page, *Variables* tab) called
+`CF_PAGES_PROJECT` before the first run.
+
+After that, every merge to `main` updates the public demo within a couple of minutes. To use your own
+domain instead of `pages.dev`, open the project in Cloudflare and use **Custom domains**.
+
 ## Removing it
 
 ```bash
