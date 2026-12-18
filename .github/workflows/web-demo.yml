@@ -1,7 +1,7 @@
 # Builds the browser version and packs it with the Debian installer.
 # Download it from the run's page under "Artifacts" (wirebench-demo).
-# On main, it also publishes the build to Cloudflare Pages once the
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set (see HOSTING.md).
+# On main, it also publishes the build to GitHub Pages (Settings → Pages →
+# Source: GitHub Actions). See HOSTING.md.
 name: Web demo bundle
 
 on:
@@ -9,13 +9,18 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   bundle:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'wirebench' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,13 +37,20 @@ jobs:
           name: wirebench-demo
           path: wirebench-demo.tar.gz
           retention-days: 30
+      # The site uses relative paths (base: './' in vite.config.ts), so it works
+      # under /wirebench/ on GitHub Pages without changes.
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
 
-      # Skipped until the Cloudflare secrets exist, so the bundle still builds without them.
-      - name: Publish to Cloudflare Pages
-        if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
-        run: |
-          # First run only: create the Pages project (it already exists afterwards).
-          npx --yes wrangler@4 pages project list | grep -qw "$PAGES_PROJECT" \
-            || npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch=main
-          npx --yes wrangler@4 pages deploy dist --project-name="$PAGES_PROJECT" --branch=main \
-            --commit-hash="$GITHUB_SHA" --commit-message="$(git log -1 --format=%s)"
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: bundle
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
