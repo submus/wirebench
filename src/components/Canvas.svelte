@@ -1,12 +1,29 @@
 <script lang="ts">
-  import { app, dev, connect, addDevice, ipLabel, save, loadExample } from '../lib/store.svelte';
+  import { app, dev, connect, addDevice, ipLabel, save, loadExample, isSelected, selectedIds, selectDevices, selectLink, selectNone, toggleSelected, setMinimap } from '../lib/store.svelte';
   import { ICONS, TYPES, NW, NH } from '../lib/devices';
   import type { Kind } from '../lib/types';
+  import Minimap from './Minimap.svelte';
+
+  let { onfile }: { onfile?: (f: File) => void } = $props();
 
   let svg: SVGSVGElement;
+  let size = $state({ w: 0, h: 0 });
   let ghost = $state<{ x: number; y: number } | null>(null);
   let panning = $state(false);
-  let drag: { type: 'node'; id: string; dx: number; dy: number; moved: boolean } | { type: 'pan'; sx: number; sy: number; vx: number; vy: number } | null = null;
+  let spaceDown = $state(false);
+  let box = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  type Drag =
+    | { type: 'nodes'; sx: number; sy: number; start: { id: string; x: number; y: number }[]; moved: boolean }
+    | { type: 'pan'; sx: number; sy: number; vx: number; vy: number }
+    | { type: 'box'; base: string[] };
+  let drag: Drag | null = null;
+
+  const MIN_Z = 0.2, MAX_Z = 3;
+
+  $effect(() => {
+    const ro = new ResizeObserver(([e]) => (size = { w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(svg); return () => ro.disconnect();
+  });
 
   const toWorld = (cx: number, cy: number) => {
     const r = svg.getBoundingClientRect();
@@ -24,61 +41,104 @@
     if (!ds.length) { app.view = { x: r.width / 2, y: r.height / 2, z: 1 }; return; }
     const xs = ds.map((d) => d.x), ys = ds.map((d) => d.y);
     const minX = Math.min(...xs) - NW, maxX = Math.max(...xs) + NW, minY = Math.min(...ys) - NH * 1.5, maxY = Math.max(...ys) + NH * 1.5;
-    const z = Math.min(1.4, Math.min(r.width / (maxX - minX), r.height / (maxY - minY)));
+    const z = Math.max(MIN_Z, Math.min(1.4, Math.min(r.width / (maxX - minX), r.height / (maxY - minY))));
     app.view = { z, x: r.width / 2 - ((minX + maxX) / 2) * z, y: r.height / 2 - ((minY + maxY) / 2) * z };
   }
 
   export function zoomBy(f: number, sx?: number, sy?: number) {
     const r = svg.getBoundingClientRect();
     sx ??= r.width / 2; sy ??= r.height / 2;
-    const v = app.view, z = Math.min(2.5, Math.max(0.35, v.z * f));
+    const v = app.view, z = Math.min(MAX_Z, Math.max(MIN_Z, v.z * f));
     app.view = { x: sx - (sx - v.x) * (z / v.z), y: sy - (sy - v.y) * (z / v.z), z };
+  }
+  export function zoomTo(z: number) { zoomBy(z / app.view.z); }
+  /** Pan so the selection is in view (after paste, select all, etc). */
+  export function reveal(ids: string[]) {
+    const ds = ids.map(dev).filter((d) => !!d);
+    if (!ds.length) return;
+    const r = svg.getBoundingClientRect(), v = app.view;
+    const out = ds.some((d) => { const x = d!.x * v.z + v.x, y = d!.y * v.z + v.y; return x < 40 || y < 40 || x > r.width - 40 || y > r.height - 40; });
+    if (!out) return;
+    const cx = ds.reduce((s, d) => s + d!.x, 0) / ds.length, cy = ds.reduce((s, d) => s + d!.y, 0) / ds.length;
+    app.view = { ...v, x: r.width / 2 - cx * v.z, y: r.height / 2 - cy * v.z };
+  }
+
+  function startPan(e: PointerEvent) {
+    drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: app.view.x, vy: app.view.y };
+    panning = true; svg.setPointerCapture(e.pointerId);
   }
 
   function onDown(e: PointerEvent) {
+    // Middle or right button, or Space held: pan from anywhere.
+    if (e.button === 1 || e.button === 2 || spaceDown) { e.preventDefault(); return startPan(e); }
+    if (e.button !== 0) return;
     const t = e.target as Element;
     const nodeEl = t.closest('.node') as SVGGElement | null, linkEl = t.closest('.link') as SVGGElement | null;
     const w = toWorld(e.clientX, e.clientY);
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     if (nodeEl) {
       const id = nodeEl.dataset.id!;
       if (app.mode === 'connect') {
         if (!app.pick) app.pick = id; else { connect(app.pick, id); app.pick = null; ghost = null; }
         return;
       }
-      const d = dev(id)!;
-      app.sel = { kind: 'dev', id };
-      drag = { type: 'node', id, dx: w.x - d.x, dy: w.y - d.y, moved: false };
+      if (additive) { toggleSelected(id); if (!isSelected(id)) return; }
+      else if (!isSelected(id)) selectDevices([id]);
+      const start = selectedIds().map((i) => dev(i)).filter((d) => !!d).map((d) => ({ id: d!.id, x: d!.x, y: d!.y }));
+      drag = { type: 'nodes', sx: w.x, sy: w.y, start, moved: false };
       svg.setPointerCapture(e.pointerId); return;
     }
-    if (linkEl && app.mode === 'select') { app.sel = { kind: 'link', id: linkEl.dataset.id! }; return; }
-    if (app.pick) { app.pick = null; ghost = null; }
-    app.sel = null;
-    drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: app.view.x, vy: app.view.y };
-    panning = true; svg.setPointerCapture(e.pointerId);
+    if (linkEl && app.mode === 'select') { selectLink(linkEl.dataset.id!); return; }
+    if (app.pick) { app.pick = null; ghost = null; return; }
+    // Empty space: drag a selection box. Shift/Ctrl adds to the current selection.
+    const base = additive ? selectedIds() : [];
+    if (!additive) selectNone();
+    drag = { type: 'box', base };
+    box = { x0: w.x, y0: w.y, x1: w.x, y1: w.y };
+    svg.setPointerCapture(e.pointerId);
   }
   function onMove(e: PointerEvent) {
     if (app.mode === 'connect' && app.pick) ghost = toWorld(e.clientX, e.clientY);
     if (!drag) return;
-    if (drag.type === 'node') {
-      const w = toWorld(e.clientX, e.clientY), d = dev(drag.id)!;
-      d.x = Math.round((w.x - drag.dx) / 4) * 4; d.y = Math.round((w.y - drag.dy) / 4) * 4; drag.moved = true;
-    } else {
+    if (drag.type === 'nodes') {
+      const w = toWorld(e.clientX, e.clientY);
+      const dx = Math.round((w.x - drag.sx) / 4) * 4, dy = Math.round((w.y - drag.sy) / 4) * 4;
+      if (!drag.moved && !dx && !dy) return;
+      for (const s of drag.start) { const d = dev(s.id); if (d) { d.x = s.x + dx; d.y = s.y + dy; } }
+      drag.moved = true;
+    } else if (drag.type === 'pan') {
       app.view.x = drag.vx + e.clientX - drag.sx; app.view.y = drag.vy + e.clientY - drag.sy;
+    } else if (box) {
+      const w = toWorld(e.clientX, e.clientY);
+      box.x1 = w.x; box.y1 = w.y;
+      const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
+      const hit = app.net.devices.filter((d) => d.x + NW / 2 > x0 && d.x - NW / 2 < x1 && d.y + NH / 2 > y0 && d.y - NH / 2 < y1).map((d) => d.id);
+      selectDevices([...drag.base, ...hit]);
     }
   }
-  function onUp() { if (drag?.type === 'node' && drag.moved) save(); drag = null; panning = false; }
+  function onUp() {
+    if (drag?.type === 'nodes' && drag.moved) save();
+    drag = null; panning = false; box = null;
+  }
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     const r = svg.getBoundingClientRect();
-    zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
+    // Pinch on a trackpad arrives as ctrl+wheel with small deltas; a mouse wheel as big steps.
+    const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+    zoomBy(Math.min(1.25, Math.max(0.8, f)), e.clientX - r.left, e.clientY - r.top);
   }
   function onDrop(e: DragEvent) {
     e.preventDefault();
+    const file = e.dataTransfer?.files?.[0];
+    if (file) return onfile?.(file);
     const type = e.dataTransfer?.getData('text/wb-type') as Kind;
     if (!TYPES[type]) return;
     const w = toWorld(e.clientX, e.clientY);
     addDevice(type, w.x, w.y);
   }
+  const typing = (e: KeyboardEvent) => (e.target as HTMLElement).matches('input,select,textarea,button');
+  function keyDown(e: KeyboardEvent) { if (e.code === 'Space' && !typing(e)) { spaceDown = true; e.preventDefault(); } }
+  function keyUp(e: KeyboardEvent) { if (e.code === 'Space') spaceDown = false; }
 
   // Precompute cable geometry so the template stays readable.
   const wires = $derived(app.net.links.map((l) => {
@@ -96,10 +156,14 @@
   }));
   const pickDev = $derived(app.pick ? dev(app.pick) : null);
   const v = $derived(app.view);
+  const boxRect = $derived(box ? { x: Math.min(box.x0, box.x1), y: Math.min(box.y0, box.y1), w: Math.abs(box.x1 - box.x0), h: Math.abs(box.y1 - box.y0) } : null);
+  const nSel = $derived(app.multi.length);
 </script>
 
-<div class="stage" class:connect={app.mode === 'connect'} class:panning role="application" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
-  <svg id="canvas" role="presentation" bind:this={svg} onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onwheel={onWheel}>
+<svelte:window onkeydown={keyDown} onkeyup={keyUp} onblur={() => (spaceDown = false)} />
+
+<div class="stage" class:connect={app.mode === 'connect'} class:panning class:grab={spaceDown && !panning} role="application" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
+  <svg id="canvas" role="presentation" bind:this={svg} onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp} onwheel={onWheel} oncontextmenu={(e) => e.preventDefault()}>
     <defs>
       <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--grid)" /></pattern>
     </defs>
@@ -121,7 +185,7 @@
         <line class="ghost" x1={pickDev.x} y1={pickDev.y} x2={ghost.x} y2={ghost.y} />
       {/if}
       {#each app.net.devices as d (d.id)}
-        <g class="node {app.flash[d.id] ?? ''}" class:sel={app.sel?.kind === 'dev' && app.sel.id === d.id} class:pick={app.pick === d.id}
+        <g class="node {app.flash[d.id] ?? ''}" class:sel={isSelected(d.id)} class:pick={app.pick === d.id}
           data-id={d.id} transform="translate({d.x},{d.y})">
           <rect class="body" x={-NW / 2} y={-NH / 2} width={NW} height={NH} rx="14" />
           <rect x={-NW / 2 + 10} y="-17" width="34" height="34" rx="9" fill={TYPES[d.type].color} opacity=".14" />
@@ -130,6 +194,9 @@
           <text class="ip" x={-NW / 2 + 52} y="13">{ipLabel(d)}</text>
         </g>
       {/each}
+      {#if boxRect}
+        <rect class="marquee" x={boxRect.x} y={boxRect.y} width={boxRect.w} height={boxRect.h} rx="4" />
+      {/if}
       {#each app.packets as p (p.id)}
         <g class="pkt" style="color:{p.color}" transform="translate({p.x},{p.y})">
           <rect x="-9" y="-6" width="18" height="12" rx="3" fill={p.color} />
@@ -142,7 +209,7 @@
   {#if app.mode === 'connect'}
     <div class="hint">{#if pickDev}Cable from <b>{pickDev.name}</b>: click the device to connect to. <b>Esc</b> cancels.{:else}<b>Cable mode:</b> click a device, then another. Ports are picked automatically.{/if}</div>
   {:else if app.net.devices.length}
-    <div class="hint">Drag to move · drag empty space to pan · scroll to zoom · <b>Del</b> removes selection</div>
+    <div class="hint">{#if nSel}<b>{nSel} selected</b> · drag to move · <b>Ctrl+D</b> duplicate · <b>Del</b> remove{:else}Drag empty space to select · <b>Space</b>+drag or right-drag to pan · scroll to zoom · <b>?</b> shortcuts{/if}</div>
   {/if}
 
   {#if !app.net.devices.length}
@@ -152,9 +219,17 @@
     </div></div>
   {/if}
 
+  {#if app.minimap && app.net.devices.length && size.w}
+    <Minimap width={size.w} height={size.h} />
+  {/if}
+
   <div class="zoom">
-    <button class="btn icon" onclick={() => zoomBy(1 / 1.2)} aria-label="Zoom out">−</button>
-    <button class="btn icon" onclick={fit} title="Fit" aria-label="Fit">⤢</button>
-    <button class="btn icon" onclick={() => zoomBy(1.2)} aria-label="Zoom in">+</button>
+    <button class="btn icon" onclick={() => zoomBy(1 / 1.2)} aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button>
+    <button class="btn zoomlvl mono" onclick={() => zoomTo(1)} title="Reset to 100%">{Math.round(v.z * 100)}%</button>
+    <button class="btn icon" onclick={() => zoomBy(1.2)} aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button>
+    <button class="btn icon" onclick={fit} title="Fit everything (F)" aria-label="Fit">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+    <button class="btn icon" class:on={app.minimap} onclick={() => setMinimap(!app.minimap)} title="Overview map (M)" aria-label="Toggle overview map">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg></button>
   </div>
 </div>
