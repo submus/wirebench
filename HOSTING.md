@@ -94,35 +94,23 @@ and run `sudo bash deploy/install-debian.sh` in it. It builds as your normal use
 
 ---
 
-## Public demo on Cloudflare Pages
+## Public demo on GitHub Pages
 
-Besides your own server, the GitHub workflow can publish every change to `main` to
-[Cloudflare Pages](https://pages.cloudflare.com/) for free, at an address like `https://wirebench.pages.dev`.
-Your server stays private. This needs a one-time setup:
+Besides your own server, the GitHub workflow publishes every change to `main` to GitHub Pages, at
+`https://submus.github.io/wirebench/`. Only the built site is public; the code stays private.
+(GitHub Pages from a private repository needs a paid plan, such as GitHub Pro.)
 
-1. **Make a free Cloudflare account** at <https://dash.cloudflare.com/sign-up>.
-2. **Copy your Account ID.** In the Cloudflare dashboard, open **Workers & Pages**. The Account ID is in
-   the right-hand column (it's also the long code in the dashboard's web address).
-3. **Make an API token.** Click your profile icon, then **My Profile → API Tokens → Create Token →
-   Create Custom Token**. Give it any name, and under *Permissions* choose
-   **Account → Cloudflare Pages → Edit**. Click **Continue to summary → Create Token** and copy the
-   token. Cloudflare shows it only once.
-4. **Give both to GitHub.** In the repository on GitHub, go to **Settings → Secrets and variables →
-   Actions → New repository secret** and add two secrets:
-   - `CLOUDFLARE_API_TOKEN`: the token from step 3
-   - `CLOUDFLARE_ACCOUNT_ID`: the ID from step 2
-5. **Run it.** Go to **Actions → Web demo bundle → Run workflow** (on `main`), or push any change to `main`.
-   The *Publish to Cloudflare Pages* step prints the live address at the end of its log.
+One-time setup:
 
-The first run creates a Pages project called `wirebench`. If that `pages.dev` name is taken, Cloudflare
-adds a few characters to it. The log and **Workers & Pages** in the dashboard show the real address.
-To pick another name, add a repository **variable** (same Settings page, *Variables* tab) called
-`CF_PAGES_PROJECT` before the first run.
+1. In the repository on GitHub, open **Settings → Pages**.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. Go to **Actions → Web demo bundle → Run workflow** (on `main`), or merge any change to `main`.
 
-After that, every merge to `main` updates the public demo within a couple of minutes. To use your own
-domain instead of `pages.dev`, open the project in Cloudflare and use **Custom domains**.
+When the run finishes, the *pages* job shows the live link. After that, every merge to `main`
+updates the public demo within a few minutes. To use your own domain, add it under
+**Settings → Pages → Custom domain**.
 
-## Removing it
+## Removing it from your server
 
 ```bash
 sudo rm /etc/nginx/sites-enabled/wirebench /etc/nginx/sites-available/wirebench
