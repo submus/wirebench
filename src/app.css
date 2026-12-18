@@ -4,7 +4,7 @@
   --border:#222a36; --text:#E6EAF0; --muted:#8B96A5; --faint:#5a6474;
   --accent:#4CC2FF; --accent-soft:rgba(76,194,255,.14); --pkt:#FFB547;
   --ok:#4ADE80; --warn:#FFB547; --bad:#F87171;
-  --pc:#4CC2FF; --sw:#4ADE80; --rt:#C4B5FD;
+  --pc:#4CC2FF; --sw:#4ADE80; --rt:#C4B5FD; --srv:#F9A8D4;
   --node:#171C24; --node-border:#2A3341; --cable:#3a4556;
   --shadow:0 8px 30px rgba(0,0,0,.45);
 }
@@ -12,7 +12,7 @@
   --bg:#eef1f6; --canvas:#f7f8fb; --grid:#e3e7ef; --panel:#ffffff; --panel-2:#f4f6fa;
   --border:#dde2eb; --text:#141824; --muted:#5d6577; --faint:#9aa2b3;
   --accent:#0a8fd6; --accent-soft:rgba(10,143,214,.12); --pkt:#e08a00;
-  --node:#ffffff; --node-border:#d4dae6; --cable:#aab3c5;
+  --node:#ffffff; --node-border:#d4dae6; --cable:#aab3c5; --srv:#db2777;
   --shadow:0 8px 24px rgba(20,30,60,.12);
 }
 *{box-sizing:border-box}

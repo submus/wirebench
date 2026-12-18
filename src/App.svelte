@@ -3,6 +3,8 @@
   import Inspector from './components/Inspector.svelte';
   import LabPanel from './components/LabPanel.svelte';
   import LabPicker from './components/LabPicker.svelte';
+  import Terminal from './components/Terminal.svelte';
+  import { openTerminal } from './lib/terminal.svelte';
   import { lab, recheck, restoreLab } from './lib/lab.svelte';
   import { app, addDevice, setMode, removeSelected, clearAll, loadExample, replaceNet, sendPing, setTheme, log, toast } from './lib/store.svelte';
   import { ICONS, TYPES } from './lib/devices';
@@ -14,7 +16,7 @@
   let canvas: ReturnType<typeof Canvas>;
   let fileIn: HTMLInputElement;
   let logEl: HTMLDivElement;
-  const kinds: Kind[] = ['pc', 'switch', 'router'];
+  const kinds: Kind[] = ['pc', 'server', 'switch', 'router'];
 
   const sources = $derived(app.net.devices.filter((d) => d.type !== 'switch'));
   const knownIps = $derived(app.net.devices.flatMap((d) => Object.values(d.ifaces).filter((f) => validIp(f.ip)).map((f) => ({ ip: f.ip.trim(), name: d.name }))));
@@ -40,6 +42,7 @@
     if (e.key === 'Delete' || e.key === 'Backspace') { removeSelected(); e.preventDefault(); }
     else if (e.key === 'c' || e.key === 'C') setMode('connect');
     else if (e.key === 'v' || e.key === 'V') setMode('select');
+    else if ((e.key === 't' || e.key === 'T') && app.sel?.kind === 'dev') { openTerminal(app.sel.id); e.preventDefault(); }
     else if (e.key === 'Escape') { if (app.pick) app.pick = null; else setMode('select'); }
   }
   function example() { loadExample(); requestAnimationFrame(() => canvas.fit()); }
@@ -118,7 +121,7 @@
         <h3>Send ping</h3>
         <div class="field"><label for="pingFrom">From</label>
           <select id="pingFrom" bind:value={app.ping.from}>
-            {#each sources as d (d.id)}<option value={d.id}>{d.name}{d.type === 'pc' && validIp(d.ifaces.eth0.ip) ? ` (${d.ifaces.eth0.ip.trim()})` : ''}</option>
+            {#each sources as d (d.id)}<option value={d.id}>{d.name}{d.type !== 'router' && validIp(d.ifaces.eth0.ip) ? ` (${d.ifaces.eth0.ip.trim()})` : ''}</option>
             {:else}<option value="">No PCs or routers yet</option>{/each}
           </select></div>
         <div class="field"><label for="pingTo">To (IP address)</label>
@@ -130,5 +133,6 @@
     </aside>
   </div>
 </div>
+<Terminal />
 {#if lab.picker}<LabPicker />{/if}
 <div class="toast" class:show={!!app.toast}>{app.toast}</div>

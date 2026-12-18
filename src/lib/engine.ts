@@ -1,6 +1,6 @@
 // One API, two backends: the desktop app calls Rust through Tauri,
 // the browser build calls the same Rust code compiled to WebAssembly.
-import type { Goal, GoalResult, Network, PingResult } from './types';
+import type { CliOutput, Goal, GoalResult, Network, PingResult } from './types';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const engineName = isDesktop ? 'Rust engine (native)' : 'Rust engine (WebAssembly)';
@@ -30,6 +30,17 @@ export async function checkGoals(network: Network, goals: Goal[]): Promise<GoalR
   }
   const m = await loadWasm();
   return JSON.parse(m.check_goals(JSON.stringify(net), JSON.stringify(goals)));
+}
+
+/** Run one command in a device's terminal. */
+export async function runCommand(network: Network, devId: string, line: string): Promise<CliOutput> {
+  const net = { devices: network.devices, links: network.links };
+  if (isDesktop) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<CliOutput>('run_command', { network: net, devId, line });
+  }
+  const m = await loadWasm();
+  return JSON.parse(m.run_command(JSON.stringify(net), devId, line));
 }
 
 /** Load the engine early so the first ping is instant. */

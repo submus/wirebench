@@ -38,6 +38,8 @@ by the Rust engine (`crates/netsim/src/lab.rs`) every time the network changes.
 | `cable` | `a`, `b` | the two devices are cabled directly |
 | `address` | `device`, `port` (default `eth0`), `ip`, `prefix` (optional) | the interface has that address |
 | `gateway` | `device`, `ip` | the PC's default gateway is that address |
+| `dhcp` | `device`, `subnet` (optional, e.g. `192.168.20.0/24`) | the host uses DHCP and holds the address a DHCP server would give it now (inside `subnet`, when given) |
+| `resolve` | `from`, `name`, `ip` (optional) | `from` can look up `name` through its DNS server (and gets `ip`, when given) |
 
 Every goal also has an `id` and the `text` the learner sees.
 
