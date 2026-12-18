@@ -36,6 +36,9 @@ pub struct Output {
     pub release: bool,
     /// Clear the screen.
     pub clear: bool,
+    /// For `ping`: every hop of the request and reply, played with the step-through animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walkthrough: Option<crate::hops::Walkthrough>,
 }
 
 impl Output {
@@ -280,12 +283,10 @@ fn target(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) -> Option<(Strin
 
 fn ping(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
     let Some((ip, shown)) = target(sim, d, rest, o) else { return };
-    let r = sim.ping(&d.id, &ip);
+    let w = sim.walkthrough(&d.id, &ip);
+    let r = w.result.clone();
+    o.walkthrough = Some(w);
     o.out(format!("Pinging {shown} with 32 bytes of data:"));
-    o.anims.push(Anim { path: r.request.path.clone(), kind: if r.request.ok { "request" } else { "fail" } });
-    if let Some(rep) = &r.reply {
-        o.anims.push(Anim { path: rep.path.clone(), kind: if rep.ok { "reply" } else { "fail" } });
-    }
     let received = if r.ok {
         let target = sim.dev(r.request.path.last().unwrap()).unwrap();
         let base = if target.kind == Kind::Router { 255 } else { 128 };

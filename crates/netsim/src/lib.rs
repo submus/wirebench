@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 pub mod cli;
 pub mod dhcp;
 pub mod dns;
+pub mod hops;
 pub mod ip;
 pub mod lab;
 use ip::{net_of, parse_ip, same_net};
@@ -565,6 +566,11 @@ pub fn ping(net: &Network, src: &str, dst_ip: &str) -> PingResult {
     Sim::new(net).ping(src, dst_ip)
 }
 
+/// A ping plus hop-by-hop events, for the step-through animation.
+pub fn walkthrough(net: &Network, src: &str, dst_ip: &str) -> hops::Walkthrough {
+    Sim::new(net).walkthrough(src, dst_ip)
+}
+
 /// Check lab goals against the current network.
 pub fn check_goals(net: &Network, goals: &[lab::Goal]) -> Vec<lab::GoalResult> {
     lab::check_goals(net, goals)
@@ -579,5 +585,7 @@ pub fn run_command(net: &Network, dev: &str, line: &str) -> cli::Output {
 mod tests;
 #[cfg(test)]
 mod lab_tests;
+#[cfg(test)]
+mod hops_tests;
 #[cfg(test)]
 mod services_tests;

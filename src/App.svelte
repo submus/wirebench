@@ -3,6 +3,8 @@
   import Inspector from './components/Inspector.svelte';
   import LabPanel from './components/LabPanel.svelte';
   import LabPicker from './components/LabPicker.svelte';
+  import HopList from './components/HopList.svelte';
+  import { sim, start as stepThrough, close as closeSim, toggle as simToggle, next as simNext, back as simBack, checkStale } from './lib/sim.svelte';
   import Terminal from './components/Terminal.svelte';
   import { openTerminal } from './lib/terminal.svelte';
   import AskDialog from './components/AskDialog.svelte';
@@ -21,7 +23,7 @@
   import { onMount, tick } from 'svelte';
 
   let canvas: ReturnType<typeof Canvas>;
-  let logEl: HTMLDivElement;
+  let logEl = $state<HTMLDivElement>();
   let menu = $state(false);
   let help = $state(false);
   const kinds: Kind[] = ['pc', 'server', 'switch', 'router'];
@@ -33,6 +35,9 @@
 
   // Keep the ping source valid as devices come and go.
   $effect(() => { if (!sources.some((d) => d.id === app.ping.from)) app.ping.from = sources[0]?.id ?? ''; });
+  // Flag a step-through run as out of date once the network is edited.
+  $effect(() => { if (!sim.open) return; $state.snapshot(app.net); checkStale(); });
+  function ping() { closeSim(); sendPing(); }
   // Auto-scroll the log.
   $effect(() => { app.logs.length; tick().then(() => logEl && (logEl.scrollTop = logEl.scrollHeight)); });
   // Window title shows the open file and a dot for unsaved changes.
@@ -76,7 +81,13 @@
       return;
     }
     if (lab.picker) return;
-    if (t.matches('input,select,textarea')) { if (e.key === 'Enter' && t.id === 'pingTo') sendPing(); return; }
+    if (t.matches('input,select,textarea')) { if (e.key === 'Enter' && t.id === 'pingTo') ping(); return; }
+    if (sim.open && !mod) {
+      if (k === 'p') { simToggle(); e.preventDefault(); return; }
+      if (e.key === 'ArrowRight') { simNext(); e.preventDefault(); return; }
+      if (e.key === 'ArrowLeft') { simBack(); e.preventDefault(); return; }
+      if (e.key === 'Escape' && !app.pick) { closeSim(); return; }
+    }
     if (help && e.key === 'Escape') { help = false; return; }
     if (mod) {
       const run = (f: () => void) => { e.preventDefault(); f(); };
@@ -179,10 +190,16 @@
     <div class="center">
       <Canvas bind:this={canvas} onfile={onFile} />
       <div class="log">
-        <div class="bar">Event log<button class="btn" onclick={() => (app.logs = [])}>Clear</button></div>
-        <div id="logList" bind:this={logEl}>
-          {#each app.logs as l}<div><span class="t">{l.t}</span><span class={l.cls}>{l.msg}</span></div>{/each}
+        <div class="bar">
+          <button class="logtab" class:on={sim.tab === 'log'} onclick={() => (sim.tab = 'log')}>Event log</button>
+          <button class="logtab" class:on={sim.tab === 'hops'} onclick={() => (sim.tab = 'hops')}>Packet hops{#if sim.steps.length}<span class="count">{sim.steps.length}</span>{/if}</button>
+          {#if sim.tab === 'log'}<button class="btn" onclick={() => (app.logs = [])}>Clear</button>{/if}
         </div>
+        {#if sim.tab === 'log'}
+          <div id="logList" bind:this={logEl}>
+            {#each app.logs as l}<div><span class="t">{l.t}</span><span class={l.cls}>{l.msg}</span></div>{/each}
+          </div>
+        {:else}<HopList />{/if}
       </div>
     </div>
 
@@ -197,7 +214,11 @@
         <div class="field"><label for="pingTo">To (IP address)</label>
           <input id="pingTo" type="text" class="mono" placeholder="e.g. 192.168.1.11" list="ipList" bind:value={app.ping.to} />
           <datalist id="ipList">{#each knownIps as k}<option value={k.ip}>{k.name}</option>{/each}</datalist></div>
-        <button class="btn primary" style="width:100%" disabled={app.busy} onclick={sendPing}>Send ping</button>
+        <div class="pingbtns">
+          <button class="btn primary" disabled={app.busy} onclick={ping}>Send ping</button>
+          <button class="btn" disabled={app.busy} onclick={() => stepThrough()} title="Follow the packet one hop at a time">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v14M10 6l9 6-9 6z" /></svg>Step through</button>
+        </div>
       </div>
       <Inspector />
     </aside>

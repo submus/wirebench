@@ -33,8 +33,21 @@ export interface Lease { ip: string; prefix: number; gateway: string; dns: strin
 /** Terminal output. Mirrors crates/netsim/src/cli.rs. */
 export interface CliLine { text: string; cls: 'out' | 'ok' | 'bad' | 'hint' | 'head' }
 export interface CliAnim { path: string[]; kind: 'request' | 'reply' | 'fail' | 'dhcp' | 'dns' }
-export interface CliOutput { lines: CliLine[]; anims: CliAnim[]; lease?: Lease; release: boolean; clear: boolean }
+export interface CliOutput { lines: CliLine[]; anims: CliAnim[]; lease?: Lease; release: boolean; clear: boolean; walkthrough?: Walkthrough }
 export interface PingResult { ok: boolean; request: Trace; reply?: Trace; message: string; routersCrossed: number }
+
+// Step-through animation. Mirrors crates/netsim/src/hops.rs.
+export type Phase = 'request' | 'reply';
+export type HopAction = 'send' | 'forward' | 'route' | 'deliver' | 'drop';
+export interface Step {
+  phase: Phase; action: HopAction;
+  /** Device doing the work in this step. */
+  at: string;
+  /** Set when the packet travels on to another device in this step. */
+  to?: string; link?: string; inPort?: string; outPort?: string;
+  srcIp: string; dstIp: string; ttl: number; layer: 2 | 3; vlan?: number; summary: string;
+}
+export interface Walkthrough { result: PingResult; steps: Step[] }
 
 // Lab files (.wblab). Goal checks mirror crates/netsim/src/lab.rs. See docs/labs.md.
 export type GoalCheck =

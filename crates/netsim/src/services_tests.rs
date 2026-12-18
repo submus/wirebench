@@ -20,7 +20,7 @@ fn host(net: &mut Network, id: &str, kind: Kind, ip: &str, gw: &str) {
 
 /// One switch with VLAN 10 (A, C) and VLAN 20 (B), trunked to R1 (router on a stick).
 /// R1 serves DHCP for VLAN 10 itself and relays VLAN 20 to SRV, which also runs DNS.
-fn campus() -> Network {
+pub(crate) fn campus() -> Network {
     let mut n = Network::default();
     host(&mut n, "A", Kind::Pc, "192.168.10.11", "192.168.10.1");
     host(&mut n, "B", Kind::Pc, "192.168.20.11", "192.168.20.1");
@@ -200,7 +200,12 @@ fn terminal_on_a_pc() {
     let t = text(&o);
     assert!(t.contains("Pinging web.lab [10.0.0.53]"), "{t}");
     assert!(t.contains("TTL=127"), "{t}");
-    assert_eq!(o.anims.iter().map(|a| a.kind).collect::<Vec<_>>(), ["dns", "request", "reply"]);
+    // The name lookup animates as before; the ping itself comes as a step-through walkthrough.
+    assert_eq!(o.anims.iter().map(|a| a.kind).collect::<Vec<_>>(), ["dns"]);
+    let w = o.walkthrough.as_ref().expect("ping returns its steps");
+    assert!(w.result.ok);
+    assert_eq!(w.steps.first().map(|s| s.at.as_str()), Some("B"));
+    assert_eq!(w.steps.last().map(|s| s.action), Some(hops::Action::Deliver));
     let t = text(&run_command(&n, "B", "tracert 10.0.0.53"));
     assert!(t.contains("192.168.20.1") && t.contains("R1") && t.contains("Trace complete"), "{t}");
     let t = text(&run_command(&n, "B", "nslookup printer.lab"));

@@ -48,6 +48,12 @@ npm run check          # Svelte + TypeScript type check
 2. Ping `10.0.0.10` from PC-1. The amber packet goes out, the green reply comes back.
 3. Ping `10.0.0.11` (PC-4). The reply fails because PC-4 has no gateway. Select PC-4, set gateway `10.0.0.1`, try again.
 
+4. Click **Step through** instead of Send ping to follow the packet one hop at a time. Play, pause or step
+   with the controls on the canvas (`P` plays or pauses, `←` `→` step, `Esc` closes). Each step says what the device did and
+   why: which network or static route a router matched, which ports a switch used, and the TTL. The
+   **Packet hops** tab under the canvas lists every step; click one to jump to it. A `ping` typed in a
+   device's terminal plays the same way, and the controls stay open so you can step back through it.
+
 Shortcuts: `T` opens the terminal for the selected device. Editing: drag empty space to box-select, Shift+click to add to the selection, Space+drag or right-drag to pan, scroll to zoom. Undo/redo (`Ctrl+Z` / `Ctrl+Y`), copy/cut/paste/duplicate (`Ctrl+C/X/V/D`), arrow keys nudge, `F` fits, `M` toggles the overview map. Press `?` in the app for the full list.
 
 Files: **File › Save** writes a `.wbnet` file (`Ctrl+S`). In the desktop app and in Chrome/Edge, later saves go back to the same file; other browsers download it. **File › Open** (`Ctrl+O`) or dropping a file on the canvas opens it. Older `network.wirebench.json` exports still open. The canvas is also autosaved in the browser, so a reload keeps your work.
@@ -64,3 +70,4 @@ You can also open any PDF to read beside the canvas. Lab file format: [docs/labs
 - Layer 3: PCs have one interface and a default gateway. Routers have four interfaces, connected networks, and static routes (longest prefix wins, `0.0.0.0/0` for default).
 - Pings check both the request and the reply path, so a missing gateway on the far side shows up as a timeout, like on real networks.
 - TTL stops routing loops.
+- Step-through mode gets every hop from the engine (`crates/netsim/src/hops.rs`), so the explanation always matches the result.

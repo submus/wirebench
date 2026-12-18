@@ -39,7 +39,7 @@ impl B {
 }
 
 /// The app's "Load example" network: two /24s joined by R1. PC4 has no gateway on purpose.
-fn example() -> Network {
+pub(crate) fn example() -> Network {
     let mut b = B::new();
     b.dev("PC1", Kind::Pc, &[("eth0", "192.168.1.10", 24)], "192.168.1.1")
         .dev("PC2", Kind::Pc, &[("eth0", "192.168.1.11", 24)], "192.168.1.1")
