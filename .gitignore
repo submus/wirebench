@@ -4,3 +4,4 @@ target/
 src/wasm/
 src-tauri/gen/
 *.log
+wirebench-demo.tar.gz
