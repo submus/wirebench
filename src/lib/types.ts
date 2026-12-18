@@ -13,6 +13,19 @@ export interface Network { devices: Device[]; links: Link[]; seq: Record<string,
 export interface Trace { ok: boolean; path: string[]; reason?: string; at?: string }
 export interface PingResult { ok: boolean; request: Trace; reply?: Trace; message: string; routersCrossed: number }
 
+// Step-through animation. Mirrors crates/netsim/src/hops.rs.
+export type Phase = 'request' | 'reply';
+export type HopAction = 'send' | 'forward' | 'route' | 'deliver' | 'drop';
+export interface Hop {
+  phase: Phase; action: HopAction;
+  /** Device doing the work in this step. */
+  at: string;
+  /** Set when the packet travels on to another device in this step. */
+  to?: string; link?: string; inPort?: string; outPort?: string;
+  srcIp: string; dstIp: string; ttl: number; layer: 2 | 3; summary: string;
+}
+export interface Walkthrough { result: PingResult; hops: Hop[] }
+
 // Lab files (.wblab). Goal checks mirror crates/netsim/src/lab.rs. See docs/labs.md.
 export type GoalCheck =
   | { type: 'ping'; from: string; to: string; expect?: boolean }

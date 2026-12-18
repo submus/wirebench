@@ -169,3 +169,77 @@ h3.sect .faint{text-transform:none;letter-spacing:0;font-size:11px}
 .labcard:hover{border-color:var(--accent)}
 .labcard .t{font-weight:650;font-size:14px}
 .modalfoot{display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid var(--border)}
+
+/* ---------- step-through ---------- */
+:root{--reply:var(--ok)}
+.pingbtns{display:grid;grid-template-columns:1fr auto;gap:8px}
+.pingbtns .btn{display:flex;align-items:center;justify-content:center;gap:6px}
+.log .bar{gap:4px;padding:0 12px}
+.logtab{border:0;background:none;color:var(--muted);font:inherit;text-transform:inherit;letter-spacing:inherit;padding:8px 8px 6px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:6px}
+.logtab.on{color:var(--text);border-bottom-color:var(--accent)}
+.logtab .count{font:10px "JetBrains Mono",ui-monospace,monospace;letter-spacing:0;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:0 6px}
+.log .bar .btn{margin-left:auto}
+.hoplist{overflow:auto;padding:4px 6px;min-height:0;flex:1}
+.hopempty{padding:12px 8px;color:var(--muted);display:flex;gap:12px;align-items:center}
+.hopempty b{color:var(--text)}
+.hop{display:grid;grid-template-columns:22px 10px 26px 72px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:3px 8px;border-radius:7px;cursor:pointer;color:var(--text);font-size:12px;line-height:1.5}
+.hop:hover{background:var(--panel-2)}
+.hop.cur{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.hop.future{opacity:.45}
+.hop .n{color:var(--faint);font-size:11px;text-align:right}
+.hop .pd{width:8px;height:8px;border-radius:2px;background:var(--pkt)}
+.hop.reply .pd{background:var(--reply)}
+.hop.drop .pd{background:var(--bad)}
+.hop .layer{font-size:10px;color:var(--faint);border:1px solid var(--border);border-radius:4px;text-align:center}
+.hop .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hop .what{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hop.drop .what{color:var(--bad)}
+.hop.reply.deliver .what{color:var(--ok)}
+.hop .meta{color:var(--faint);font-size:11px;white-space:nowrap}
+
+.simbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(600px,calc(100% - 160px));background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px 10px 14px;z-index:3}
+.simtop{display:flex;align-items:center;gap:8px;min-width:0}
+.simtop b{font-weight:650;white-space:nowrap}
+.simtop .verb{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phase{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;padding:2px 8px;border-radius:999px;color:var(--pkt);background:color-mix(in srgb,var(--pkt) 14%,transparent);white-space:nowrap}
+.phase.reply{color:var(--reply);background:color-mix(in srgb,var(--reply) 14%,transparent)}
+.phase.drop{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.simbar .summary{margin:7px 0 6px;font-size:13px;line-height:1.5;color:var(--text);min-height:39px}
+.simbar .summary.bad{color:var(--bad)}
+.simbar .summary.good{color:var(--ok)}
+.headers{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--text);margin-bottom:8px}
+.headers i{font-style:normal;color:var(--faint);margin-right:5px}
+.stale{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);font-size:12px}
+.stale .btn{margin-left:auto;white-space:nowrap}
+.controls{display:flex;align-items:center;gap:6px}
+.iconbtn{border:0;background:none;color:var(--muted);width:28px;height:28px;border-radius:8px;display:grid;place-items:center;cursor:pointer;flex:none}
+.iconbtn:hover:not(:disabled){background:var(--panel-2);color:var(--text)}
+.iconbtn:disabled{opacity:.35;cursor:default}
+.controls .play{width:34px;height:34px;border-radius:50%;border:0;background:var(--accent);color:#06121c;display:grid;place-items:center;cursor:pointer;flex:none}
+.controls .play:hover{filter:brightness(1.08)}
+.track{flex:1;display:flex;gap:3px;align-items:center;margin:0 6px;min-width:60px}
+.tick{flex:1;height:6px;border:0;padding:0;border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--border);cursor:pointer;position:relative;overflow:hidden}
+.tick.split{margin-left:6px}
+.tick.done{background:color-mix(in srgb,var(--pkt) 55%,transparent);box-shadow:none}
+.tick.reply.done{background:color-mix(in srgb,var(--reply) 55%,transparent)}
+.tick.cur{background:var(--pkt);box-shadow:none}
+.tick.reply.cur{background:var(--reply)}
+.tick.drop.cur,.tick.drop.done{background:var(--bad)}
+.tick .fill{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.55)}
+.speeds{display:flex;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:2px;gap:1px}
+.speeds button{border:0;background:none;color:var(--muted);font:11px "JetBrains Mono",ui-monospace,monospace;padding:3px 6px;border-radius:6px;cursor:pointer}
+.speeds button.on{background:var(--accent-soft);color:var(--text)}
+/* canvas */
+.link.trail line.wire{stroke:color-mix(in srgb,var(--pkt) 45%,var(--cable));stroke-width:2.6}
+.link.simlink line.wire{stroke:var(--pkt);stroke-width:3.2;stroke-dasharray:7 6;animation:wbflow .6s linear infinite}
+.link.simlink.reply line.wire{stroke:var(--reply)}
+@keyframes wbflow{to{stroke-dashoffset:-13}}
+.node.simcur rect.body{stroke:var(--pkt);stroke-width:2.4}
+.node.simcur.deliver rect.body{stroke:var(--ok)}
+.node.simcur.drop rect.body{stroke:var(--bad);stroke-width:2.8}
+.simpkt{pointer-events:none}
+.pkttag rect{fill:var(--panel);stroke:currentColor;stroke-width:1;opacity:.95}
+.pkttag text{fill:var(--text);font:10px "JetBrains Mono",ui-monospace,monospace}
+.link.trail.reply line.wire{stroke:color-mix(in srgb,var(--reply) 45%,var(--cable))}
+.log .bar .logtab{margin-left:0;text-transform:uppercase;font-size:11px;letter-spacing:1px;padding:8px 8px 6px}
+.log .bar .logtab:first-child{margin-left:-8px}

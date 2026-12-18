@@ -15,3 +15,10 @@ pub fn check_goals(network_json: &str, goals_json: &str) -> Result<String, JsErr
     let goals: Vec<netsim::lab::Goal> = serde_json::from_str(goals_json)?;
     Ok(serde_json::to_string(&netsim::check_goals(&net, &goals))?)
 }
+
+/// Takes the network as JSON, returns a Walkthrough (ping result plus per-hop events) as JSON.
+#[wasm_bindgen]
+pub fn walkthrough(network_json: &str, src_id: &str, dst_ip: &str) -> Result<String, JsError> {
+    let net: netsim::Network = serde_json::from_str(network_json)?;
+    Ok(serde_json::to_string(&netsim::walkthrough(&net, src_id, dst_ip))?)
+}

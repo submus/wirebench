@@ -2,6 +2,8 @@
   import { app, dev, connect, addDevice, ipLabel, save, loadExample } from '../lib/store.svelte';
   import { ICONS, TYPES, NW, NH } from '../lib/devices';
   import type { Kind } from '../lib/types';
+  import SimBar from './SimBar.svelte';
+  import { sim, current } from '../lib/sim.svelte';
 
   let svg: SVGSVGElement;
   let ghost = $state<{ x: number; y: number } | null>(null);
@@ -95,6 +97,22 @@
     };
   }));
   const pickDev = $derived(app.pick ? dev(app.pick) : null);
+
+  // Step-through: where the packet is, which cable it is on, and the cables it already crossed.
+  const simHop = $derived(sim.open ? current() : undefined);
+  const trail = $derived(new Set(sim.open ? sim.hops.slice(0, sim.cursor).filter((h) => h.link && h.phase === simHop?.phase).map((h) => h.link!) : []));
+  const simPkt = $derived.by(() => {
+    const h = simHop; if (!h) return null;
+    const a = dev(h.at); if (!a) return null;
+    const b = h.to ? dev(h.to) : undefined;
+    const t = b ? sim.t : 0, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    // Sit on the device's top edge while waiting there, so the name stays readable.
+    const lift = b ? (1 - Math.min(1, Math.min(t, 1 - t) * 8)) * (NH / 2 + 4) : NH / 2 + 4;
+    const x = b ? a.x + (b.x - a.x) * e : a.x, y = (b ? a.y + (b.y - a.y) * e : a.y) - lift;
+    const color = h.action === 'drop' ? 'var(--bad)' : h.phase === 'request' ? 'var(--pkt)' : 'var(--ok)';
+    const tag = h.action === 'drop' ? 'dropped' : `${h.phase === 'request' ? 'request' : 'reply'} · ttl ${h.ttl}`;
+    return { x, y, color, tag, drop: h.action === 'drop' };
+  });
   const v = $derived(app.view);
 </script>
 
@@ -107,7 +125,7 @@
       transform="translate({v.x % (24 * v.z)},{v.y % (24 * v.z)}) scale({v.z})" />
     <g transform="translate({v.x},{v.y}) scale({v.z})">
       {#each wires as w (w.l.id)}
-        <g class="link" class:sel={app.sel?.kind === 'link' && app.sel.id === w.l.id} data-id={w.l.id}>
+        <g class="link {simHop?.link === w.l.id ? 'simlink ' + simHop.phase : trail.has(w.l.id) ? 'trail ' + simHop?.phase : ''}" class:sel={app.sel?.kind === 'link' && app.sel.id === w.l.id} data-id={w.l.id}>
           <line class="wire" x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} />
           <line class="hit" x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} />
           <circle class="led" cx={w.ax} cy={w.ay} r="3" /><circle class="led" cx={w.bx} cy={w.by} r="3" />
@@ -121,7 +139,7 @@
         <line class="ghost" x1={pickDev.x} y1={pickDev.y} x2={ghost.x} y2={ghost.y} />
       {/if}
       {#each app.net.devices as d (d.id)}
-        <g class="node {app.flash[d.id] ?? ''}" class:sel={app.sel?.kind === 'dev' && app.sel.id === d.id} class:pick={app.pick === d.id}
+        <g class="node {app.flash[d.id] ?? ''} {simHop?.at === d.id ? 'simcur ' + simHop.action : ''}" class:sel={app.sel?.kind === 'dev' && app.sel.id === d.id} class:pick={app.pick === d.id}
           data-id={d.id} transform="translate({d.x},{d.y})">
           <rect class="body" x={-NW / 2} y={-NH / 2} width={NW} height={NH} rx="14" />
           <rect x={-NW / 2 + 10} y="-17" width="34" height="34" rx="9" fill={TYPES[d.type].color} opacity=".14" />
@@ -136,8 +154,21 @@
           <path d="M-5 -2.5 L0 1.5 L5 -2.5" stroke="#10141A" stroke-width="1.4" fill="none" opacity=".9" />
         </g>
       {/each}
+      {#if simPkt}
+        <g class="pkt simpkt" style="color:{simPkt.color}" transform="translate({simPkt.x},{simPkt.y})">
+          <rect x="-11" y="-7.5" width="22" height="15" rx="3.5" fill={simPkt.color} />
+          {#if simPkt.drop}<path d="M-4 -3.5 L4 3.5 M4 -3.5 L-4 3.5" stroke="#10141A" stroke-width="1.8" stroke-linecap="round" />
+          {:else}<path d="M-6 -3 L0 1.8 L6 -3" stroke="#10141A" stroke-width="1.6" fill="none" />{/if}
+          <g class="pkttag" transform="translate(0,-19)">
+            <rect x={-(simPkt.tag.length * 3.4 + 9)} y="-9" width={simPkt.tag.length * 6.8 + 18} height="17" rx="8.5" />
+            <text text-anchor="middle" y="3.5">{simPkt.tag}</text>
+          </g>
+        </g>
+      {/if}
     </g>
   </svg>
+
+  <SimBar />
 
   {#if app.mode === 'connect'}
     <div class="hint">{#if pickDev}Cable from <b>{pickDev.name}</b>: click the device to connect to. <b>Esc</b> cancels.{:else}<b>Cable mode:</b> click a device, then another. Ports are picked automatically.{/if}</div>

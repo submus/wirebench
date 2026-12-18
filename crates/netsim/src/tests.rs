@@ -1,14 +1,14 @@
 use super::*;
 
 /// Small builder so tests read like the topology they describe.
-struct B {
-    net: Network,
+pub(crate) struct B {
+    pub(crate) net: Network,
 }
 impl B {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { net: Network::default() }
     }
-    fn dev(&mut self, id: &str, kind: Kind, ips: &[(&str, &str, u8)], gw: &str) -> &mut Self {
+    pub(crate) fn dev(&mut self, id: &str, kind: Kind, ips: &[(&str, &str, u8)], gw: &str) -> &mut Self {
         let mut ifaces: HashMap<String, Iface> = ports(kind).into_iter().map(|p| (p, Iface { ip: String::new(), prefix: 24 })).collect();
         for (p, ip, pf) in ips {
             ifaces.insert((*p).into(), Iface { ip: (*ip).into(), prefix: *pf });
@@ -16,13 +16,13 @@ impl B {
         self.net.devices.push(Device { id: id.into(), kind, name: id.into(), ifaces, gw: gw.into(), routes: vec![] });
         self
     }
-    fn route(&mut self, id: &str, net: &str, prefix: u8, via: &str) -> &mut Self {
+    pub(crate) fn route(&mut self, id: &str, net: &str, prefix: u8, via: &str) -> &mut Self {
         let d = self.net.devices.iter_mut().find(|d| d.id == id).unwrap();
         d.routes.push(Route { net: net.into(), prefix, via: via.into() });
         self
     }
     /// Cable using the first free port on each side, like the UI does.
-    fn link(&mut self, a: &str, b: &str) -> &mut Self {
+    pub(crate) fn link(&mut self, a: &str, b: &str) -> &mut Self {
         let free = |net: &Network, id: &str| {
             let d = net.devices.iter().find(|d| d.id == id).unwrap();
             ports(d.kind)
@@ -38,7 +38,7 @@ impl B {
 }
 
 /// The app's "Load example" network: two /24s joined by R1. PC4 has no gateway on purpose.
-fn example() -> Network {
+pub(crate) fn example() -> Network {
     let mut b = B::new();
     b.dev("PC1", Kind::Pc, &[("eth0", "192.168.1.10", 24)], "192.168.1.1")
         .dev("PC2", Kind::Pc, &[("eth0", "192.168.1.11", 24)], "192.168.1.1")

@@ -40,6 +40,11 @@ npm run check          # Svelte + TypeScript type check
 2. Ping `10.0.0.10` from PC-1. The amber packet goes out, the green reply comes back.
 3. Ping `10.0.0.11` (PC-4). The reply fails because PC-4 has no gateway. Select PC-4, set gateway `10.0.0.1`, try again.
 
+4. Click **Step through** instead of Send ping to follow the packet one hop at a time. Play, pause or step
+   with the controls on the canvas (`Space`, `←`, `→`, `Esc` to close). Each step says what the device did and
+   why: which network or static route a router matched, which ports a switch used, and the TTL. The
+   **Packet hops** tab under the canvas lists every step; click one to jump to it.
+
 Shortcuts: `C` cable mode, `V` select, `Del` remove, `Esc` cancel, scroll to zoom, drag empty space to pan.
 
 ## Labs
@@ -53,3 +58,4 @@ You can also open any PDF to read beside the canvas. Lab file format: [docs/labs
 - Layer 3: PCs have one interface and a default gateway. Routers have four interfaces, connected networks, and static routes (longest prefix wins, `0.0.0.0/0` for default).
 - Pings check both the request and the reply path, so a missing gateway on the far side shows up as a timeout, like on real networks.
 - TTL stops routing loops.
+- Step-through mode gets every hop from the engine (`crates/netsim/src/hops.rs`), so the explanation always matches the result.
