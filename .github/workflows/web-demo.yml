@@ -31,7 +31,12 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: npm install -g wasm-pack
+      # Visitor stats (optional): set the repository variable GOATCOUNTER_URL
+      # (Settings → Secrets and variables → Actions → Variables) to
+      # https://YOURCODE.goatcounter.com/count. Only builds from main use it.
       - run: bash deploy/make-bundle.sh
+        env:
+          VITE_GOATCOUNTER_URL: ${{ github.ref == 'refs/heads/main' && vars.GOATCOUNTER_URL || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: wirebench-demo

@@ -117,3 +117,22 @@ sudo rm /etc/nginx/sites-enabled/wirebench /etc/nginx/sites-available/wirebench
 sudo rm -rf /var/www/wirebench
 sudo systemctl reload nginx
 ```
+
+## Visitor stats for the public demo
+
+The demo can count visitors with [GoatCounter](https://www.goatcounter.com),
+a free, open-source counter that sets no cookies and stores no personal data.
+It shows unique visitors per day, pages, referrers (for example discord.com),
+countries, browsers and screen sizes.
+
+1. Sign up at https://www.goatcounter.com/signup and pick a code, e.g. `wirebench`.
+   Your dashboard is then at `https://wirebench.goatcounter.com`.
+2. In GitHub: Settings → Secrets and variables → Actions → Variables →
+   New repository variable. Name `GOATCOUNTER_URL`, value
+   `https://wirebench.goatcounter.com/count` (use your own code).
+3. Re-run the "Web demo bundle" workflow (Actions → Run workflow on main).
+
+Without the variable nothing is loaded and nothing is counted. The desktop app
+and local `npm run dev` never count. Builds from main (including the bundle
+artifact) carry the counter, so visits to the LAN server count too; GoatCounter
+lets you filter those out by IP in its settings if you like.
