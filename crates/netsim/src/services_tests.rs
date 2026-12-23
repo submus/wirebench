@@ -188,7 +188,7 @@ fn text(o: &cli::Output) -> String {
 fn terminal_on_a_pc() {
     let mut n = campus();
     dhcp_client(&mut n, "B");
-    let o = run_command(&n, "B", "ipconfig /renew");
+    let o = run_command(&n, "B", "ipconfig /renew", &Default::default());
     let l = o.lease.clone().expect("lease");
     assert_eq!(o.anims[0].kind, "dhcp");
     // The UI stores the lease; then name lookups and pings work.
@@ -196,7 +196,7 @@ fn terminal_on_a_pc() {
     b.ifaces.get_mut("eth0").unwrap().ip = l.ip.clone();
     b.gw = l.gateway.clone();
     b.dns = l.dns.clone();
-    let o = run_command(&n, "B", "ping web.lab");
+    let o = run_command(&n, "B", "ping web.lab", &Default::default());
     let t = text(&o);
     assert!(t.contains("Pinging web.lab [10.0.0.53]"), "{t}");
     assert!(t.contains("TTL=127"), "{t}");
@@ -206,26 +206,26 @@ fn terminal_on_a_pc() {
     assert!(w.result.ok);
     assert_eq!(w.steps.first().map(|s| s.at.as_str()), Some("B"));
     assert_eq!(w.steps.last().map(|s| s.action), Some(hops::Action::Deliver));
-    let t = text(&run_command(&n, "B", "tracert 10.0.0.53"));
+    let t = text(&run_command(&n, "B", "tracert 10.0.0.53", &Default::default()));
     assert!(t.contains("192.168.20.1") && t.contains("R1") && t.contains("Trace complete"), "{t}");
-    let t = text(&run_command(&n, "B", "nslookup printer.lab"));
+    let t = text(&run_command(&n, "B", "nslookup printer.lab", &Default::default()));
     assert!(t.contains("Address:  192.168.20.11"), "{t}");
-    let t = text(&run_command(&n, "B", "ipconfig"));
+    let t = text(&run_command(&n, "B", "ipconfig", &Default::default()));
     assert!(t.contains("DHCP") && t.contains("255.255.255.0"), "{t}");
-    assert!(run_command(&n, "B", "ipconfig /release").release);
-    let t = text(&run_command(&n, "B", "frobnicate"));
+    assert!(run_command(&n, "B", "ipconfig /release", &Default::default()).release);
+    let t = text(&run_command(&n, "B", "frobnicate", &Default::default()));
     assert!(t.contains("Unknown command"), "{t}");
-    assert!(run_command(&n, "B", "cls").clear);
+    assert!(run_command(&n, "B", "cls", &Default::default()).clear);
 }
 
 #[test]
 fn ping_failures_explain_themselves() {
     let mut n = campus();
     dev_mut(&mut n, "SRV").gw.clear();
-    let o = run_command(&n, "A", "ping 10.0.0.53");
+    let o = run_command(&n, "A", "ping 10.0.0.53", &Default::default());
     let t = text(&o);
     assert!(t.contains("Request timed out") && t.contains("could not get back"), "{t}");
-    let o = run_command(&n, "A", "tracert 10.0.0.53");
+    let o = run_command(&n, "A", "tracert 10.0.0.53", &Default::default());
     let t = text(&o);
     // R1 answers (it is on SRV's side and A's side), SRV cannot.
     assert!(t.contains("1   <1 ms   192.168.10.1"), "{t}");
@@ -236,22 +236,22 @@ fn ping_failures_explain_themselves() {
 fn terminal_on_router_and_switch() {
     let mut n = campus();
     dev_mut(&mut n, "R1").routes.push(Route { net: "0.0.0.0".into(), prefix: 0, via: "10.0.0.254".into() });
-    let t = text(&run_command(&n, "R1", "sh ip ro"));
+    let t = text(&run_command(&n, "R1", "sh ip ro", &Default::default()));
     assert!(t.contains("C    192.168.10.0/24") && t.contains("gi0/0.10") && t.contains("S*   0.0.0.0/0"), "{t}");
-    let t = text(&run_command(&n, "R1", "show ip int brief"));
+    let t = text(&run_command(&n, "R1", "show ip int brief", &Default::default()));
     assert!(t.contains("gi0/0.20") && t.contains("vlan 20 helper 10.0.0.53"), "{t}");
-    let t = text(&run_command(&n, "R1", "show running-config"));
+    let t = text(&run_command(&n, "R1", "show running-config", &Default::default()));
     assert!(t.contains("interface gi0/0.10\n  vlan 10\n  ip address 192.168.10.1 255.255.255.0"), "{t}");
     assert!(t.contains("dhcp pool VLAN10"), "{t}");
-    let t = text(&run_command(&n, "R1", "ping 192.168.20.11"));
+    let t = text(&run_command(&n, "R1", "ping 192.168.20.11", &Default::default()));
     assert!(t.contains("TTL=128"), "{t}");
-    let t = text(&run_command(&n, "SW", "show vlan"));
+    let t = text(&run_command(&n, "SW", "show vlan", &Default::default()));
     assert!(t.contains("10    1, 3") && t.contains("20    2"), "{t}");
-    let t = text(&run_command(&n, "SW", "sh int trunk"));
+    let t = text(&run_command(&n, "SW", "sh int trunk", &Default::default()));
     assert!(t.contains("port 8") && t.contains("all") && t.contains("R1"), "{t}");
-    let t = text(&run_command(&n, "SW", "ping 1.2.3.4"));
+    let t = text(&run_command(&n, "SW", "ping 1.2.3.4", &Default::default()));
     assert!(t.contains("no IP address"), "{t}");
-    let t = text(&run_command(&n, "SW", "help"));
+    let t = text(&run_command(&n, "SW", "help", &Default::default()));
     assert!(t.contains("show vlan"), "{t}");
 }
 
@@ -266,7 +266,7 @@ fn lab_goals_for_dhcp_and_dns() {
     let mut n = campus();
     assert!(check_goals(&n, &goals).iter().all(|g| !g.ok));
     dhcp_client(&mut n, "B");
-    let l = run_command(&n, "B", "ipconfig /renew").lease.unwrap();
+    let l = run_command(&n, "B", "ipconfig /renew", &Default::default()).lease.unwrap();
     dev_mut(&mut n, "B").ifaces.get_mut("eth0").unwrap().ip = l.ip;
     dev_mut(&mut n, "A").dns = "10.0.0.53".into();
     let r = check_goals(&n, &goals);

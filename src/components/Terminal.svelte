@@ -34,6 +34,16 @@
     else if (e.key === 'Escape') term.open = false;
     else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); term.screens[term.devId] = []; }
   }
+  /** Pasting several lines runs them one after another, so a saved configuration can be pasted in. */
+  async function onPaste(e: ClipboardEvent) {
+    const lines = (e.clipboardData?.getData('text') ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const id = term.devId;
+    lines[0] = input + lines[0]; input = ''; histIdx = -1;
+    for (const l of lines) await exec(id, l);
+    tick().then(() => inputEl?.focus());
+  }
   function down(e: PointerEvent) {
     if ((e.target as Element).closest('select,button')) return;
     drag = { sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y };
@@ -61,7 +71,7 @@
       {#each lines as l}<div class="l-{l.cls}">{l.text || ' '}</div>{/each}
       <div class="in">
         <span class="p">{prompt(d)}</span>
-        <input bind:this={inputEl} bind:value={input} onkeydown={onKey} spellcheck="false" autocomplete="off" disabled={term.busy} aria-label="Command" />
+        <input bind:this={inputEl} bind:value={input} onkeydown={onKey} onpaste={onPaste} spellcheck="false" autocomplete="off" disabled={term.busy} aria-label="Command" />
       </div>
     </div>
   </div>

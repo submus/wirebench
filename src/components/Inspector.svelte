@@ -101,7 +101,7 @@
     <ol class="small muted" style="margin:0;padding-left:18px">
       <li>Drag devices onto the canvas.</li><li>Press <b>C</b> and click two devices to cable them.</li>
       <li>Give each PC an IP, mask and gateway, or switch it to DHCP.</li><li>Give the router one IP per connected network.</li><li>Send a ping and watch the packets.</li>
-      <li>Select a device and press <b>T</b> for its terminal: try <span class="mono">help</span>.</li>
+      <li>Select a device and press <b>T</b> for its terminal: try <span class="mono">help</span>. Routers and switches can be set up there too, with <span class="mono">configure terminal</span>.</li>
     </ol></div>
 {/if}
 

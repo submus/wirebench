@@ -23,9 +23,19 @@ pub fn walkthrough(network_json: &str, src_id: &str, dst_ip: &str) -> Result<Str
     Ok(serde_json::to_string(&netsim::walkthrough(&net, src_id, dst_ip))?)
 }
 
-/// Runs one terminal command on a device, returns the output as JSON.
+/// Runs one terminal command on a device, returns the output as JSON. The session is the
+/// configuration mode and learned tables, as JSON.
 #[wasm_bindgen]
-pub fn run_command(network_json: &str, dev_id: &str, line: &str) -> Result<String, JsError> {
+pub fn run_command(network_json: &str, dev_id: &str, line: &str, session_json: &str) -> Result<String, JsError> {
     let net: netsim::Network = serde_json::from_str(network_json)?;
-    Ok(serde_json::to_string(&netsim::run_command(&net, dev_id, line))?)
+    let session: netsim::cli::Session = serde_json::from_str(session_json)?;
+    Ok(serde_json::to_string(&netsim::run_command(&net, dev_id, line, &session))?)
+}
+
+/// Takes the network and the ARP and MAC tables as JSON, returns the tables after a ping as JSON.
+#[wasm_bindgen]
+pub fn learn(network_json: &str, tables_json: &str, src_id: &str, dst_ip: &str) -> Result<String, JsError> {
+    let net: netsim::Network = serde_json::from_str(network_json)?;
+    let tables: netsim::tables::Tables = serde_json::from_str(tables_json)?;
+    Ok(serde_json::to_string(&netsim::learn(&net, &tables, src_id, dst_ip))?)
 }

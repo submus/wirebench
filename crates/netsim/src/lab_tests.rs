@@ -83,7 +83,7 @@ fn solve_vlan_lab(net: &mut Network, helper20: bool) {
     r1.ifaces.insert("g0.20".into(), Iface { vlan: 20, helper: h.into(), ..Iface::with_ip("192.168.20.1", 24) });
     for pc in ["Staff-1", "Staff-2", "Guest-1"] {
         let id = net.devices.iter().find(|d| d.name == pc).unwrap().id.clone();
-        if let Some(l) = run_command(net, &id, "ipconfig /renew").lease {
+        if let Some(l) = run_command(net, &id, "ipconfig /renew", &Default::default()).lease {
             let d = dev_mut(net, pc);
             d.ifaces.get_mut("eth0").unwrap().ip = l.ip;
             d.gw = l.gateway;
@@ -107,7 +107,7 @@ fn vlan_lab_starts_unsolved_and_is_solvable() {
     solve_vlan_lab(&mut wrong, true);
     dev_mut(&mut wrong, "SW-1").ifaces.get_mut("p3").unwrap().vlan = 10;
     let id = wrong.devices.iter().find(|d| d.name == "Guest-1").unwrap().id.clone();
-    let l = run_command(&wrong, &id, "ipconfig /renew").lease.unwrap();
+    let l = run_command(&wrong, &id, "ipconfig /renew", &Default::default()).lease.unwrap();
     dev_mut(&mut wrong, "Guest-1").ifaces.get_mut("eth0").unwrap().ip = l.ip;
     assert!(!passed(&wrong, &goals).contains(&"gu1".to_string()));
 }

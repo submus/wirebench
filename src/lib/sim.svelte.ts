@@ -2,7 +2,7 @@
 // The engine returns every hop up front (see crates/netsim/src/hops.rs); this file only
 // decides which hop is on screen and how far the packet has travelled along its cable.
 import type { Step, Network, PingResult, Walkthrough } from './types';
-import { app, dev, log, toast } from './store.svelte';
+import { app, dev, learnFromPing, log, toast } from './store.svelte';
 import { validIp } from './ip';
 import { walkthrough } from './engine';
 
@@ -97,6 +97,7 @@ export async function start(srcId = app.ping.from, dstIp = app.ping.to.trim()) {
   try {
     const net = $state.snapshot(app.net) as Network;
     const w = await walkthrough(net, src.id, dstIp);
+    await learnFromPing(net, src.id, dstIp);
     if (!w.steps.length) { log(`  ✕ ${w.result.message}`, 'bad'); return toast(w.result.message); }
     log(`${src.name} › step through ping ${dstIp} (${w.steps.length} steps)`);
     load(w, src.id, dstIp, net);

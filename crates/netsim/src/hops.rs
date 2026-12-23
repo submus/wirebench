@@ -69,10 +69,6 @@ pub struct Walkthrough {
 pub const START_TTL: u8 = 64;
 
 impl<'a> Sim<'a> {
-    fn link_between(&self, a: &str, b: &str) -> Option<&'a Link> {
-        self.net.links.iter().find(|l| (l.a.dev == a && l.b.dev == b) || (l.a.dev == b && l.b.dev == a))
-    }
-
     /// Why a router sends `dst` where it does, in a few words, and the interface it leaves on.
     fn route_reason(&self, d: &'a Device, dst: &str) -> (String, Option<String>) {
         match self.egress(d, dst) {
@@ -98,6 +94,8 @@ impl<'a> Sim<'a> {
             Phase::Request => "echo request",
             Phase::Reply => "echo reply",
         };
+        // The cable crossed after each device on the path.
+        let links: Vec<&String> = t.legs.iter().flat_map(|l| &l.links).collect();
         let mut ttl = START_TTL;
         let mut in_port: Option<String> = None;
         // 802.1Q tag on the cable the frame is on now (None = untagged).
@@ -137,7 +135,7 @@ impl<'a> Sim<'a> {
                 return;
             };
 
-            let link = self.link_between(id, next);
+            let link = links.get(i).and_then(|l| self.net.links.iter().find(|x| x.id == **l));
             let (mine, theirs) = match link {
                 Some(l) if l.a.dev == *id => (Some(l.a.port.clone()), Some(l.b.port.clone())),
                 Some(l) => (Some(l.b.port.clone()), Some(l.a.port.clone())),

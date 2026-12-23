@@ -7,20 +7,23 @@
 //! * layer 2: switches flood frames inside a VLAN; ports are access or trunk (802.1Q);
 //! * layer 3: connected networks, sub-interfaces (router on a stick) and static routes;
 //! * services: DHCP (with relay through a router) and DNS, in [`dhcp`] and [`dns`];
-//! * a per-device command line, in [`cli`].
+//! * a per-device command line, in [`cli`], with typed configuration in [`config`];
+//! * ARP and MAC address tables that learn from traffic, in [`tables`].
 //!
-//! The engine is stateless: every call gets the full network. DHCP leases are
-//! returned to the UI, which writes them onto the client device.
+//! The engine is stateless: every call gets the full network. DHCP leases, typed
+//! configuration changes and learned tables are returned to the UI, which stores them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub mod cli;
+mod config;
 pub mod dhcp;
 pub mod dns;
 pub mod hops;
 pub mod ip;
 pub mod lab;
+pub mod tables;
 use ip::{net_of, parse_ip, same_net};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,7 +52,7 @@ pub enum PortMode {
 
 /// An interface. On routers the map key can also name a sub-interface such as
 /// `g0.10`, which sends and receives frames tagged with `vlan` on port `g0`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Iface {
     #[serde(default)]
     pub ip: String,
@@ -97,7 +100,7 @@ impl Iface {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Route {
     pub net: String,
     pub prefix: u8,
@@ -105,7 +108,7 @@ pub struct Route {
 }
 
 /// A DHCP address pool, served by a router or a server.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Pool {
     #[serde(default)]
     pub name: String,
@@ -123,13 +126,13 @@ pub struct Pool {
 }
 
 /// A DNS A record on a server.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DnsRecord {
     pub name: String,
     pub ip: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
     #[serde(rename = "type")]
@@ -201,6 +204,27 @@ pub struct Hop {
     pub ip: String,
 }
 
+/// A switch a frame passed through: the VLAN it was in there and the port it came in on.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Visit {
+    pub sw: String,
+    pub vlan: u16,
+    pub port: String,
+}
+
+/// One layer-2 leg of a trace: `from` looked for `target` out of `iface`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Leg {
+    pub from: String,
+    pub iface: String,
+    pub target: String,
+    /// Who answered for `target`, if anyone: device and interface.
+    pub hit: Option<(String, String)>,
+    /// Cables crossed, and the switches between them.
+    pub links: Vec<String>,
+    pub switches: Vec<Visit>,
+}
+
 /// One direction of a ping: the devices it passed through, and why it stopped if it failed.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -215,6 +239,9 @@ pub struct Trace {
     /// Layer-3 hops, for traceroute.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hops: Vec<Hop>,
+    /// The layer-2 legs behind `path`, for the hop view and the ARP and MAC tables.
+    #[serde(skip)]
+    pub(crate) legs: Vec<Leg>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -266,6 +293,15 @@ pub(crate) struct L2Hit<'a> {
     pub dev: &'a Device,
     pub iface: String,
     pub path: Vec<String>,
+    /// Cables crossed (one more than `switches`).
+    pub links: Vec<String>,
+    pub switches: Vec<Visit>,
+}
+
+/// Everything a broadcast reached: end devices, and every switch that saw it.
+pub(crate) struct Flood<'a> {
+    pub hits: Vec<L2Hit<'a>>,
+    pub visits: Vec<Visit>,
 }
 
 pub(crate) enum L2Miss {
@@ -313,16 +349,20 @@ impl<'a> Sim<'a> {
         self.link_at(dev, port).and_then(|l| self.dev(&Self::other_end(l, dev, port).dev))
     }
 
-    /// Is this interface usable: cabled, and neither it nor its parent port shut down?
+    /// Is this interface usable: cabled, with neither end of the cable shut down?
     pub fn iface_up(&self, d: &Device, key: &str) -> bool {
         let (port, _) = split_key(key);
-        let off = |k: &str| d.ifaces.get(k).map(|f| f.shutdown).unwrap_or(true);
-        !off(key) && !off(port) && self.link_at(&d.id, port).is_some()
+        if off_key(d, key) || off_key(d, port) {
+            return false;
+        }
+        let Some(l) = self.link_at(&d.id, port) else { return false };
+        let far = Self::other_end(l, &d.id, port);
+        !self.dev(&far.dev).and_then(|o| o.ifaces.get(&far.port)).is_some_and(|f| f.shutdown)
     }
 
     /// Everyone on the layer-2 segment who hears a frame sent out of `key` on `dev`.
     /// A router sub-interface sends tagged frames; everything else sends untagged.
-    pub(crate) fn l2_flood(&self, dev: &str, key: &str) -> Result<Vec<L2Hit<'a>>, L2Miss> {
+    pub(crate) fn l2_flood(&self, dev: &str, key: &str) -> Result<Flood<'a>, L2Miss> {
         let d = self.dev(dev).ok_or(L2Miss::NotFound)?;
         let (port, _) = split_key(key);
         let tag = if key.contains('.') { d.ifaces.get(key).map(|f| f.vlan) } else { None };
@@ -331,10 +371,11 @@ impl<'a> Sim<'a> {
         if off(key) || off(port) {
             return Err(L2Miss::Down);
         }
-        let mut q = VecDeque::from([(Self::other_end(start, dev, port).clone(), tag, start.id.clone(), Vec::<String>::new())]);
+        let mut q = VecDeque::from([(Self::other_end(start, dev, port).clone(), tag, vec![start.id.clone()], Vec::<String>::new(), Vec::<Visit>::new())]);
         let mut seen = HashSet::new();
         let mut hits = vec![];
-        while let Some((ep, tag, via_link, path)) = q.pop_front() {
+        let mut visits = vec![];
+        while let Some((ep, tag, links, path, switches)) = q.pop_front() {
             let Some(d) = self.dev(&ep.dev) else { continue };
             let pf = d.ifaces.get(&ep.port).cloned().unwrap_or_default();
             if pf.shutdown {
@@ -357,6 +398,10 @@ impl<'a> Sim<'a> {
                     }
                     let mut p = path.clone();
                     p.push(d.id.clone());
+                    let visit = Visit { sw: d.id.clone(), vlan, port: ep.port.clone() };
+                    visits.push(visit.clone());
+                    let sw = [switches, vec![visit]].concat();
+                    let via_link = links.last().cloned().unwrap_or_default();
                     for l in self.net.links.iter().filter(|l| l.id != via_link && (l.a.dev == d.id || l.b.dev == d.id)) {
                         let mine = if l.a.dev == d.id { &l.a } else { &l.b };
                         let qf = d.ifaces.get(&mine.port).cloned().unwrap_or_default();
@@ -369,7 +414,7 @@ impl<'a> Sim<'a> {
                             _ => continue,
                         };
                         let out_tag = out.flatten();
-                        q.push_back((Self::other_end(l, &d.id, &mine.port).clone(), out_tag, l.id.clone(), p.clone()));
+                        q.push_back((Self::other_end(l, &d.id, &mine.port).clone(), out_tag, [links.clone(), vec![l.id.clone()]].concat(), p.clone(), sw.clone()));
                     }
                 }
                 Kind::Router => {
@@ -386,27 +431,39 @@ impl<'a> Sim<'a> {
                     if let Some(k) = key.filter(|k| !off_key(d, k)) {
                         let mut p = path;
                         p.push(d.id.clone());
-                        hits.push(L2Hit { dev: d, iface: k, path: p });
+                        hits.push(L2Hit { dev: d, iface: k, path: p, links, switches });
                     }
                 }
                 Kind::Pc | Kind::Server => {
                     if tag.is_none() {
                         let mut p = path;
                         p.push(d.id.clone());
-                        hits.push(L2Hit { dev: d, iface: ep.port.clone(), path: p });
+                        hits.push(L2Hit { dev: d, iface: ep.port.clone(), path: p, links, switches });
                     }
                 }
             }
         }
-        Ok(hits)
+        Ok(Flood { hits, visits })
     }
 
     /// Walk the layer-2 segment behind `key` on `dev`, looking for whoever owns `ip`.
     pub(crate) fn l2_find(&self, dev: &str, key: &str, ip: &str) -> Result<L2Hit<'a>, L2Miss> {
         self.l2_flood(dev, key)?
+            .hits
             .into_iter()
             .find(|h| h.dev.ifaces.get(&h.iface).map(|f| f.has_ip() && f.ip.trim() == ip).unwrap_or(false))
             .ok_or(L2Miss::NotFound)
+    }
+
+    /// [`Self::l2_find`], noting the leg for the hop view and the learned tables.
+    fn leg(&self, dev: &str, key: &str, ip: &str, legs: &mut Vec<Leg>) -> Result<L2Hit<'a>, L2Miss> {
+        let r = self.l2_find(dev, key, ip);
+        let (hit, links, switches) = match &r {
+            Ok(h) => (Some((h.dev.id.clone(), h.iface.clone())), h.links.clone(), h.switches.clone()),
+            Err(_) => (None, vec![], vec![]),
+        };
+        legs.push(Leg { from: dev.into(), iface: key.into(), target: ip.into(), hit, links, switches });
+        r
     }
 
     /// Configured router interfaces (with a valid address), physical ports then sub-interfaces.
@@ -437,17 +494,24 @@ impl<'a> Sim<'a> {
 
     /// Follow a packet from `src` toward `dst_ip`.
     pub fn route(&self, src: &str, dst_ip: &str) -> Trace {
-        let fail = |path: Vec<String>, hops: Vec<Hop>, reason: String, at: &str| Trace { ok: false, path, reason: Some(reason), at: Some(at.to_string()), hops };
+        let mut legs = vec![];
+        let mut t = self.follow(src, dst_ip, &mut legs);
+        t.legs = legs;
+        t
+    }
+
+    fn follow(&self, src: &str, dst_ip: &str, legs: &mut Vec<Leg>) -> Trace {
+        let fail = |path: Vec<String>, hops: Vec<Hop>, reason: String, at: &str| Trace { ok: false, path, reason: Some(reason), at: Some(at.to_string()), hops, legs: vec![] };
         let ok = |path: Vec<String>, mut hops: Vec<Hop>, dev: &str| {
             // Pinging a router's far interface: the router is the destination, not a hop on the way.
             if hops.last().is_some_and(|h| h.dev == dev) {
                 hops.pop();
             }
             hops.push(Hop { dev: dev.to_string(), ip: dst_ip.to_string() });
-            Trace { ok: true, path, reason: None, at: None, hops }
+            Trace { ok: true, path, reason: None, at: None, hops, legs: vec![] }
         };
         let Some(mut cur) = self.dev(src) else {
-            return Trace { ok: false, path: vec![], reason: Some("Unknown source device".into()), at: None, hops: vec![] };
+            return Trace { ok: false, path: vec![], reason: Some("Unknown source device".into()), at: None, hops: vec![], legs: vec![] };
         };
         let mut path = vec![cur.id.clone()];
         let mut hops: Vec<Hop> = vec![];
@@ -469,7 +533,7 @@ impl<'a> Sim<'a> {
                         return fail(path, hops, format!("{dst_ip} is on another network and {} has no default gateway", cur.name), &cur.id);
                     }
                     let target = if local { dst_ip } else { gw };
-                    match self.l2_find(&cur.id, "eth0", target) {
+                    match self.leg(&cur.id, "eth0", target, legs) {
                         Ok(hit) if local => return ok([path, hit.path].concat(), hops, &hit.dev.id),
                         Ok(hit) => {
                             path.extend(hit.path);
@@ -486,15 +550,21 @@ impl<'a> Sim<'a> {
                     }
                 }
                 Kind::Router => {
-                    if Self::router_ifaces(cur).iter().any(|(_, f)| f.ip.trim() == dst_ip) {
+                    let own: Vec<String> = Self::router_ifaces(cur).into_iter().filter(|(_, f)| f.ip.trim() == dst_ip).map(|(k, _)| k).collect();
+                    if own.iter().any(|k| self.iface_up(cur, k)) {
                         return ok(path, hops, &cur.id);
+                    }
+                    // Like real gear, an address on an interface that is down does not answer.
+                    if let Some(k) = own.first() {
+                        let why = if off_key(cur, k) || off_key(cur, split_key(k).0) { "shut down" } else { "down (check its cable)" };
+                        return fail(path, hops, format!("{} {} has {dst_ip}, but it is {why}", cur.name, port_label(cur.kind, k)), &cur.id);
                     }
                     let (out, via) = match self.egress(cur, dst_ip) {
                         Ok(e) => e,
                         Err(why) => return fail(path, hops, why, &cur.id),
                     };
                     let target = via.clone().unwrap_or_else(|| dst_ip.to_string());
-                    match self.l2_find(&cur.id, &out, &target) {
+                    match self.leg(&cur.id, &out, &target, legs) {
                         Ok(hit) if via.is_none() => return ok([path, hit.path].concat(), hops, &hit.dev.id),
                         Ok(hit) => {
                             path.extend(hit.path);
@@ -535,7 +605,7 @@ impl<'a> Sim<'a> {
     pub fn ping(&self, src: &str, dst_ip: &str) -> PingResult {
         let dst_ip = dst_ip.trim();
         if parse_ip(dst_ip).is_none() {
-            let t = Trace { ok: false, path: vec![], reason: Some(format!("{dst_ip} is not a valid IP address")), at: None, hops: vec![] };
+            let t = Trace { ok: false, path: vec![], reason: Some(format!("{dst_ip} is not a valid IP address")), at: None, hops: vec![], legs: vec![] };
             return PingResult { ok: false, message: t.reason.clone().unwrap(), request: t, reply: None, routers_crossed: 0 };
         }
         let request = self.route(src, dst_ip);
@@ -576,9 +646,19 @@ pub fn check_goals(net: &Network, goals: &[lab::Goal]) -> Vec<lab::GoalResult> {
     lab::check_goals(net, goals)
 }
 
-/// Run one terminal command on a device.
-pub fn run_command(net: &Network, dev: &str, line: &str) -> cli::Output {
-    cli::run(net, dev, line)
+/// Run one terminal command on a device. `session` carries what the terminal remembers
+/// between commands: the configuration mode and the learned tables.
+pub fn run_command(net: &Network, dev: &str, line: &str, session: &cli::Session) -> cli::Output {
+    cli::run(net, dev, line, session)
+}
+
+/// The ARP and MAC tables after a ping from `src` to `dst_ip`.
+pub fn learn(net: &Network, tables: &tables::Tables, src: &str, dst_ip: &str) -> tables::Tables {
+    let sim = Sim::new(net);
+    let mut t = tables.clone();
+    t.prune(&sim);
+    t.observe_ping(&sim, &sim.ping(src, dst_ip));
+    t
 }
 
 #[cfg(test)]
@@ -589,3 +669,5 @@ mod lab_tests;
 mod hops_tests;
 #[cfg(test)]
 mod services_tests;
+#[cfg(test)]
+mod config_tests;

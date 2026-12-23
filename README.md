@@ -12,6 +12,8 @@ cable them, set IP addresses, and watch pings travel hop by hop.
 - **DHCP**: routers and servers hand out addresses from pools; a router relays requests to a server on another network with a helper address.
 - **DNS**: servers answer for names; hosts look them up through the network.
 - **A terminal on every device** (select it and press `T`): `ping`, `tracert`, `ipconfig /renew`, `nslookup` on PCs and servers; `show ip route`, `show ip interface brief`, `show dhcp`, `show running-config` on routers; `show vlan`, `show interfaces trunk` on switches. Words can be shortened (`sh ip ro`), and failures print a *Why:* line explaining what went wrong.
+- **Typed configuration**: `configure terminal` on a router or switch sets up interfaces, sub-interfaces, VLANs, trunks, static routes and DHCP pools; `ipconfig <ip> <mask> <gateway>` does it for a PC. Changes show on the canvas at once and can be undone. `show running-config` prints commands you can paste into another device.
+- **ARP and MAC tables** that fill up as traffic flows: `arp -a` on PCs and servers, `show arp` on routers, `show mac address-table` on switches.
 
 ## How it is built
 

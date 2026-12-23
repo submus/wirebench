@@ -4,9 +4,11 @@
 
 use crate::dhcp::{self, Lease};
 use crate::dns;
+use crate::config;
 use crate::ip::{mask_str, net_of, parse_ip};
+use crate::tables::{mac_of, owner, Tables};
 use crate::{port_label, ports, split_key, Device, Kind, PortMode, Sim};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -14,6 +16,16 @@ pub struct Line {
     pub text: String,
     /// `out` (plain), `ok`, `bad`, `hint` (teaching note), `head` (table header).
     pub cls: &'static str,
+}
+
+/// What a terminal remembers between commands. The UI keeps it and passes it in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Session {
+    /// Where the prompt is: empty, or a configuration mode (see [`crate::config`]).
+    #[serde(default)]
+    pub mode: String,
+    #[serde(default)]
+    pub tables: Tables,
 }
 
 /// A path for the UI to animate, and what kind of traffic it is.
@@ -36,16 +48,25 @@ pub struct Output {
     pub release: bool,
     /// Clear the screen.
     pub clear: bool,
+    /// The prompt moved to another mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// The device with its new configuration, when the command changed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<Device>,
+    /// The ARP and MAC tables, when the command's traffic changed them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tables: Option<Tables>,
     /// For `ping`: every hop of the request and reply, played with the step-through animation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub walkthrough: Option<crate::hops::Walkthrough>,
 }
 
 impl Output {
-    fn say(&mut self, cls: &'static str, text: impl Into<String>) {
+    pub(crate) fn say(&mut self, cls: &'static str, text: impl Into<String>) {
         self.lines.push(Line { text: text.into(), cls });
     }
-    fn out(&mut self, text: impl Into<String>) {
+    pub(crate) fn out(&mut self, text: impl Into<String>) {
         self.say("out", text);
     }
     fn table(&mut self, head: &[&str], rows: Vec<Vec<String>>) {
@@ -64,7 +85,7 @@ impl Output {
 }
 
 /// Does `tokens` start with an abbreviation of `pattern`? Returns the remaining words.
-fn cmd<'t>(tokens: &'t [&'t str], pattern: &str) -> Option<&'t [&'t str]> {
+pub(crate) fn cmd<'t>(tokens: &'t [&'t str], pattern: &str) -> Option<&'t [&'t str]> {
     let words: Vec<&str> = pattern.split(' ').collect();
     if tokens.len() < words.len() {
         return None;
@@ -77,6 +98,10 @@ const HOST_HELP: &[(&str, &str)] = &[
     ("ipconfig", "show this computer's address settings"),
     ("ipconfig /renew", "ask DHCP for an address"),
     ("ipconfig /release", "give the DHCP address back"),
+    ("ipconfig <ip> <mask> [gateway]", "set a static address"),
+    ("ipconfig /dns <ip>", "set the DNS server"),
+    ("arp -a", "neighbours this computer has learned"),
+    ("arp -d", "forget them"),
     ("ping <ip|name>", "send four echo requests"),
     ("tracert <ip|name>", "list the routers on the way"),
     ("nslookup <name>", "ask the DNS server for a name"),
@@ -87,18 +112,25 @@ const ROUTER_HELP: &[(&str, &str)] = &[
     ("traceroute <ip>", "list the routers on the way"),
     ("show ip route", "the routing table"),
     ("show ip interface brief", "interfaces, addresses and status"),
+    ("show arp", "neighbours this router has learned"),
     ("show dhcp", "DHCP pools and the hosts using them"),
     ("show running-config", "this router's whole configuration"),
+    ("configure terminal", "change the configuration by typing"),
+    ("clear arp", "forget the learned neighbours"),
     ("clear", "clear the screen"),
 ];
 const SWITCH_HELP: &[(&str, &str)] = &[
+    ("show mac address-table", "which address was heard on which port"),
     ("show vlan", "VLANs and their access ports"),
     ("show interfaces trunk", "trunk ports and the VLANs they carry"),
     ("show interfaces status", "every port, its mode and what it connects to"),
+    ("show running-config", "this switch's whole configuration"),
+    ("configure terminal", "change the configuration by typing"),
+    ("clear mac address-table", "forget the learned addresses"),
     ("clear", "clear the screen"),
 ];
 
-pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
+pub fn run(net: &crate::Network, dev_id: &str, line: &str, session: &Session) -> Output {
     let sim = Sim::new(net);
     let mut o = Output::default();
     let Some(d) = sim.dev(dev_id) else {
@@ -106,8 +138,28 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
         return o;
     };
     let tokens: Vec<&str> = line.split_whitespace().collect();
-    let t = tokens.as_slice();
+    let mut t = tokens.as_slice();
     if t.is_empty() {
+        return o;
+    }
+    // Entries that stopped being true since the last command are gone before anyone looks.
+    let mut tables = session.tables.clone();
+    tables.prune(&sim);
+    // The interface or pool being configured may have been removed on the canvas meanwhile.
+    let mode = config::current_mode(d, &session.mode);
+    if mode != session.mode {
+        o.mode = Some(mode.clone());
+    }
+    // `do show ...` is how real gear runs a show command while configuring. Here `do` is optional.
+    if !mode.is_empty() && t.len() > 1 && t[0].eq_ignore_ascii_case("do") {
+        t = &t[1..];
+    }
+    let forget = cmd(t, "clear arp").is_some() || cmd(t, "clear ip arp").is_some() || cmd(t, "clear mac").is_some();
+    if forget && t.len() > 1 {
+        tables.arp.remove(&d.id);
+        tables.mac.remove(&d.id);
+        o.tables = Some(tables);
+        o.say("ok", "Learned entries cleared.");
         return o;
     }
     if cmd(t, "clear").is_some() || cmd(t, "cls").is_some() {
@@ -115,6 +167,10 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
         return o;
     }
     if t[0] == "?" || cmd(t, "help").is_some() {
+        if !mode.is_empty() {
+            config::help(d, &mode, &mut o);
+            return o;
+        }
         let help = match d.kind {
             Kind::Pc | Kind::Server => HOST_HELP,
             Kind::Router => ROUTER_HELP,
@@ -128,7 +184,10 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
         o.say("hint", "Words can be shortened, e.g. \"sh ip ro\".");
         return o;
     }
-    if cmd(t, "hostname").is_some() {
+    if config::run(&sim, d, &mode, t, &mut o) {
+        return o;
+    }
+    if t.len() == 1 && cmd(t, "hostname").is_some() {
         o.out(d.name.clone());
         return o;
     }
@@ -137,32 +196,44 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
         Kind::Pc | Kind::Server => {
             if let Some(rest) = cmd(t, "ipconfig") {
                 match rest.first().map(|s| s.to_ascii_lowercase()) {
-                    Some(a) if a == "/renew" => renew(&sim, d, &mut o),
+                    Some(a) if a == "/renew" => renew(&sim, d, &mut tables, &mut o),
                     Some(a) if a == "/release" => release(d, &mut o),
+                    Some(a) if !a.starts_with('/') => config::set_host_address(&sim, d, rest, &mut o),
+                    Some(a) if a == "/dns" => config::set_host_dns(d, &rest[1..], &mut o),
                     _ => ipconfig(d, &mut o),
                 }
                 return o;
             }
+            if let Some(rest) = cmd(t, "arp") {
+                if rest.first().is_some_and(|a| a.eq_ignore_ascii_case("-d")) {
+                    tables.arp.remove(&d.id);
+                    o.tables = Some(tables);
+                    o.say("ok", "Learned entries cleared.");
+                } else {
+                    show_arp(&sim, d, &tables, &mut o);
+                }
+                return o;
+            }
             if let Some(rest) = cmd(t, "ping") {
-                ping(&sim, d, rest, &mut o);
+                ping(&sim, d, rest, &mut tables, &mut o);
                 return o;
             }
             if let Some(rest) = cmd(t, "tracert").or_else(|| cmd(t, "traceroute")) {
-                traceroute(&sim, d, rest, &mut o);
+                traceroute(&sim, d, rest, &mut tables, &mut o);
                 return o;
             }
             if let Some(rest) = cmd(t, "nslookup") {
-                nslookup(&sim, d, rest, &mut o);
+                nslookup(&sim, d, rest, &mut tables, &mut o);
                 return o;
             }
         }
         Kind::Router => {
             if let Some(rest) = cmd(t, "ping") {
-                ping(&sim, d, rest, &mut o);
+                ping(&sim, d, rest, &mut tables, &mut o);
                 return o;
             }
             if let Some(rest) = cmd(t, "traceroute").or_else(|| cmd(t, "tracert")) {
-                traceroute(&sim, d, rest, &mut o);
+                traceroute(&sim, d, rest, &mut tables, &mut o);
                 return o;
             }
             if cmd(t, "show ip route").is_some() {
@@ -171,6 +242,10 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
             }
             if cmd(t, "show ip interface").is_some() || cmd(t, "show interfaces").is_some() {
                 show_router_ifaces(&sim, d, &mut o);
+                return o;
+            }
+            if cmd(t, "show arp").is_some() || cmd(t, "show ip arp").is_some() {
+                show_arp(&sim, d, &tables, &mut o);
                 return o;
             }
             if cmd(t, "show dhcp").is_some() || cmd(t, "show ip dhcp").is_some() {
@@ -183,6 +258,14 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
             }
         }
         Kind::Switch => {
+            if cmd(t, "show mac").is_some() {
+                show_mac(&sim, d, &tables, &mut o);
+                return o;
+            }
+            if cmd(t, "show running-config").is_some() || cmd(t, "show config").is_some() {
+                show_switch_config(d, &mut o);
+                return o;
+            }
             if cmd(t, "show vlan").is_some() {
                 show_vlan(d, &mut o);
                 return o;
@@ -202,7 +285,11 @@ pub fn run(net: &crate::Network, dev_id: &str, line: &str) -> Output {
         }
     }
     o.say("bad", format!("Unknown command: {}", line.trim()));
-    o.say("hint", "Type help to see what this device understands.");
+    if mode.is_empty() && config::is_config_word(d, t[0]) {
+        o.say("hint", "That changes the configuration. Type configure terminal first.");
+    } else {
+        o.say("hint", "Type help to see what this device understands here.");
+    }
     o
 }
 
@@ -215,6 +302,7 @@ fn ipconfig(d: &Device, o: &mut Output) {
     o.say("head", "Ethernet adapter eth0:");
     let has = parse_ip(&f.ip).is_some();
     o.out(format!("   Address source . . : {}", if d.dhcp { "DHCP" } else { "static" }));
+    o.out(format!("   Hardware address . : {}", mac_of(&d.id, "eth0")));
     o.out(format!("   IPv4 address . . . : {}", if has { f.ip.trim().to_string() } else { "-".into() }));
     o.out(format!("   Subnet mask  . . . : {}", if has { mask_str(f.prefix) } else { "-".into() }));
     o.out(format!("   Default gateway  . : {}", or_dash(&d.gw)));
@@ -224,8 +312,10 @@ fn ipconfig(d: &Device, o: &mut Output) {
     }
 }
 
-fn renew(sim: &Sim, d: &Device, o: &mut Output) {
+fn renew(sim: &Sim, d: &Device, tables: &mut Tables, o: &mut Output) {
     let r = dhcp::request(sim, &d.id);
+    learn_dhcp(sim, d, r.lease.as_ref(), tables);
+    o.tables = Some(tables.clone());
     if r.path.len() > 1 {
         o.anims.push(Anim { path: r.path.clone(), kind: if r.ok { "dhcp" } else { "fail" } });
     }
@@ -245,6 +335,79 @@ fn renew(sim: &Sim, d: &Device, o: &mut Output) {
     }
 }
 
+/// What the network learns from a DHCP exchange: the client's broadcast, and the relay's trip to the server.
+fn learn_dhcp(sim: &Sim, d: &Device, lease: Option<&Lease>, tables: &mut Tables) {
+    let answered_by = lease.map(|l| l.relay.as_ref().unwrap_or(&l.server));
+    let hits = sim.l2_flood(&d.id, "eth0").map(|f| f.hits).unwrap_or_default();
+    let hit = hits.iter().find(|h| Some(&h.dev.name) == answered_by);
+    tables.observe_broadcast(sim, &d.id, hit);
+    let (Some(h), true) = (hit, lease.is_some_and(|l| l.relay.is_some())) else { return };
+    let f = &h.dev.ifaces[&h.iface];
+    let there = sim.route(&h.dev.id, f.helper.trim());
+    tables.observe(sim, &there);
+    if let Some(server) = there.path.last().filter(|_| there.ok) {
+        tables.observe(sim, &sim.route(server, f.ip.trim()));
+    }
+}
+
+/// Resolve a name, and let the network learn from the question and answer.
+fn lookup(sim: &Sim, d: &Device, name: &str, tables: &mut Tables, o: &mut Output) -> dns::Lookup {
+    let r = dns::resolve(sim, &d.id, name);
+    if r.server.is_some() {
+        tables.observe_ping(sim, &sim.ping(&d.id, &d.dns));
+        o.tables = Some(tables.clone());
+    }
+    r
+}
+
+fn show_arp(sim: &Sim, d: &Device, tables: &Tables, o: &mut Output) {
+    let Some(t) = tables.arp.get(&d.id) else {
+        o.out("The ARP table is empty.");
+        o.say("hint", "It fills up as this device talks to its neighbours. Ping something, then look again.");
+        return;
+    };
+    let mut t = t.clone();
+    t.sort_by_key(|e| parse_ip(&e.ip));
+    let name = |mac: &str| owner(sim, mac).map(|x| x.name.clone()).unwrap_or_default();
+    let rows = t.iter().map(|e| vec![e.ip.clone(), e.mac.clone(), port_label(d.kind, &e.iface), name(&e.mac)]).collect();
+    o.table(&["Address", "Hardware address", "Interface", "Belongs to"], rows);
+}
+
+fn show_mac(sim: &Sim, d: &Device, tables: &Tables, o: &mut Output) {
+    let Some(t) = tables.mac.get(&d.id) else {
+        o.out("The MAC address table is empty.");
+        o.say("hint", "A switch learns an address when a frame from it comes in. Send a ping through this switch, then look again.");
+        return;
+    };
+    let mut t = t.clone();
+    t.sort_by(|a, b| (a.vlan, &a.port, &a.mac).cmp(&(b.vlan, &b.port, &b.mac)));
+    let name = |mac: &str| owner(sim, mac).map(|x| x.name.clone()).unwrap_or_default();
+    let rows = t.iter().map(|e| vec![e.vlan.to_string(), e.mac.clone(), port_label(d.kind, &e.port), name(&e.mac)]).collect();
+    o.table(&["VLAN", "Hardware address", "Port", "Belongs to"], rows);
+}
+
+/// Printed in the words configure mode takes, so it can be pasted back.
+fn show_switch_config(d: &Device, o: &mut Output) {
+    o.out(format!("hostname {}", d.name));
+    for (p, f) in switch_ports(d) {
+        o.out(format!("interface {}", port_label(d.kind, &p)));
+        match f.mode {
+            PortMode::Access => {
+                o.out("  switchport mode access");
+                o.out(format!("  switchport access vlan {}", f.vlan));
+            }
+            PortMode::Trunk => {
+                o.out("  switchport mode trunk");
+                o.out(format!("  switchport trunk allowed vlan {}", vlan_list(&f.allowed)));
+                o.out(format!("  switchport trunk native vlan {}", f.native));
+            }
+        }
+        if f.shutdown {
+            o.out("  shutdown");
+        }
+    }
+}
+
 fn release(d: &Device, o: &mut Output) {
     if !d.dhcp {
         o.say("bad", "This adapter has a static address; there is nothing to release.");
@@ -255,7 +418,7 @@ fn release(d: &Device, o: &mut Output) {
 }
 
 /// Resolve the target of ping/traceroute, printing DNS trouble.
-fn target(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) -> Option<(String, String)> {
+fn target(sim: &Sim, d: &Device, rest: &[&str], tables: &mut Tables, o: &mut Output) -> Option<(String, String)> {
     let Some(name) = rest.iter().find(|w| !w.starts_with('-')) else {
         o.say("bad", "Give an address or a name, e.g. ping 192.168.1.10");
         return None;
@@ -267,7 +430,7 @@ fn target(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) -> Option<(Strin
         o.say("bad", format!("{name} is not a valid IP address"));
         return None;
     }
-    let r = dns::resolve(sim, &d.id, name);
+    let r = lookup(sim, d, name, tables, o);
     if r.path.len() > 1 {
         o.anims.push(Anim { path: r.path.clone(), kind: if r.ok { "dns" } else { "fail" } });
     }
@@ -281,10 +444,12 @@ fn target(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) -> Option<(Strin
     }
 }
 
-fn ping(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
-    let Some((ip, shown)) = target(sim, d, rest, o) else { return };
+fn ping(sim: &Sim, d: &Device, rest: &[&str], tables: &mut Tables, o: &mut Output) {
+    let Some((ip, shown)) = target(sim, d, rest, tables, o) else { return };
     let w = sim.walkthrough(&d.id, &ip);
     let r = w.result.clone();
+    tables.observe_ping(sim, &r);
+    o.tables = Some(tables.clone());
     o.walkthrough = Some(w);
     o.out(format!("Pinging {shown} with 32 bytes of data:"));
     let received = if r.ok {
@@ -308,9 +473,10 @@ fn ping(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
     }
 }
 
-fn traceroute(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
-    let Some((ip, shown)) = target(sim, d, rest, o) else { return };
+fn traceroute(sim: &Sim, d: &Device, rest: &[&str], tables: &mut Tables, o: &mut Output) {
+    let Some((ip, shown)) = target(sim, d, rest, tables, o) else { return };
     let t = sim.route(&d.id, &ip);
+    tables.observe(sim, &t);
     o.out(format!("Tracing route to {shown}, at most 30 hops:"));
     o.anims.push(Anim { path: t.path.clone(), kind: if t.ok { "request" } else { "fail" } });
     let src_ip = sim.source_ip(d, &ip);
@@ -320,6 +486,7 @@ fn traceroute(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
         let hd = sim.dev(&h.dev).unwrap();
         // The hop's answer has to find its own way back.
         let back = sim.route(&hd.id, &src_ip);
+        tables.observe(sim, &back);
         if back.ok {
             o.out(format!("{n:>3}   <1 ms   {:<15}  {}", h.ip, hd.name));
         } else {
@@ -327,6 +494,7 @@ fn traceroute(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
             o.say("hint", format!("      {} answered, but the answer could not get back: {}", hd.name, back.reason.unwrap_or_default()));
         }
     }
+    o.tables = Some(tables.clone());
     if t.ok {
         o.say("ok", "Trace complete.");
     } else {
@@ -335,12 +503,12 @@ fn traceroute(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
     }
 }
 
-fn nslookup(sim: &Sim, d: &Device, rest: &[&str], o: &mut Output) {
+fn nslookup(sim: &Sim, d: &Device, rest: &[&str], tables: &mut Tables, o: &mut Output) {
     let Some(name) = rest.first() else {
         o.say("bad", "Give a name, e.g. nslookup web.lab");
         return;
     };
-    let r = dns::resolve(sim, &d.id, name);
+    let r = lookup(sim, d, name, tables, o);
     if r.path.len() > 1 {
         o.anims.push(Anim { path: r.path.clone(), kind: if r.ok { "dns" } else { "fail" } });
     }
@@ -478,7 +646,9 @@ fn show_config(d: &Device, o: &mut Output) {
     }
     for p in &d.pools {
         o.out(format!("dhcp pool {}", dhcp::pool_name(p)));
-        o.out(format!("  network {} {}", p.net.trim(), mask_str(p.prefix)));
+        if !p.net.trim().is_empty() {
+            o.out(format!("  network {} {}", p.net.trim(), mask_str(p.prefix)));
+        }
         if !p.start.trim().is_empty() || !p.end.trim().is_empty() {
             o.out(format!("  range {} {}", or_dash(&p.start), or_dash(&p.end)));
         }

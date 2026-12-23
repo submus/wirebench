@@ -1,7 +1,7 @@
-import type { Device, Kind, Link, Network } from './types';
+import type { Device, Kind, Link, Network, Tables } from './types';
 import { TYPES, isHost } from './devices';
 import { validIp } from './ip';
-import { ping as enginePing } from './engine';
+import { learn, ping as enginePing } from './engine';
 import { normalizeNet } from './normalize';
 
 export type Selection = { kind: 'dev' | 'link'; id: string } | null;
@@ -43,6 +43,12 @@ export const app = $state({
 export const doc = $state(loadDoc());
 /** How many steps undo and redo can take, for the toolbar buttons. */
 export const hist = $state({ undo: 0, redo: 0 });
+
+/** What devices learned from traffic. Kept only while the app is open, like a real device's memory. */
+export const learned = $state({ tables: { arp: {}, mac: {} } as Tables });
+export async function learnFromPing(net: Network, srcId: string, dstIp: string) {
+  learned.tables = await learn(net, $state.snapshot(learned.tables) as Tables, srcId, dstIp);
+}
 
 /* ---------- lookups ---------- */
 export const dev = (id: string) => app.net.devices.find((d) => d.id === id);
@@ -193,6 +199,7 @@ export function clearAll() {
 /** Load a whole new network as a new document (no undo back past this point). */
 export function replaceNet(n: Network, name?: string, path: string | null = null) {
   app.net = normalizeNet({ ...n, seq: n.seq ?? {} }); selectNone(); app.pick = null;
+  learned.tables = { arp: {}, mac: {} };
   resetDoc(name, path);
 }
 
@@ -341,7 +348,9 @@ export async function sendPing() {
   app.busy = true;
   try {
     log(`${src.name} › ping ${dstIp}`);
-    const r = await enginePing($state.snapshot(app.net) as Network, src.id, dstIp);
+    const net = $state.snapshot(app.net) as Network;
+    const r = await enginePing(net, src.id, dstIp);
+    await learnFromPing(net, src.id, dstIp);
     await animate(r.request.path, r.request.ok ? 'var(--pkt)' : 'var(--bad)');
     if (!r.request.ok) { flash(r.request.at, 'flashbad', 1100); log(`  ✕ ${r.message}`, 'bad'); return; }
     if (r.reply) await animate(r.reply.path, r.reply.ok ? 'var(--ok)' : 'var(--bad)');
