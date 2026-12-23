@@ -33,7 +33,18 @@ export interface Lease { ip: string; prefix: number; gateway: string; dns: strin
 /** Terminal output. Mirrors crates/netsim/src/cli.rs. */
 export interface CliLine { text: string; cls: 'out' | 'ok' | 'bad' | 'hint' | 'head' }
 export interface CliAnim { path: string[]; kind: 'request' | 'reply' | 'fail' | 'dhcp' | 'dns' }
-export interface CliOutput { lines: CliLine[]; anims: CliAnim[]; lease?: Lease; release: boolean; clear: boolean; walkthrough?: Walkthrough }
+export interface CliOutput {
+  lines: CliLine[]; anims: CliAnim[]; lease?: Lease; release: boolean; clear: boolean; walkthrough?: Walkthrough;
+  /** Set when the command changed them: the prompt's mode, the device's configuration, the learned tables. */
+  mode?: string; device?: Omit<Device, 'x' | 'y'>; tables?: Tables;
+}
+/** What switches, routers and hosts have learned from traffic, by device id. Mirrors crates/netsim/src/tables.rs. */
+export interface Tables {
+  arp: Record<string, { ip: string; mac: string; iface: string }[]>;
+  mac: Record<string, { mac: string; vlan: number; port: string }[]>;
+}
+/** `mode` is empty, or where the terminal is in configuration: `config`, `if:<ports>` or `pool:<name>`. */
+export interface CliSession { mode: string; tables: Tables }
 export interface PingResult { ok: boolean; request: Trace; reply?: Trace; message: string; routersCrossed: number }
 
 // Step-through animation. Mirrors crates/netsim/src/hops.rs.

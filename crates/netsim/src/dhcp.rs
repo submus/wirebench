@@ -99,7 +99,7 @@ pub fn request(sim: &Sim, client_id: &str) -> DhcpResult {
         return DhcpResult::fail(format!("{} cannot be a DHCP client", client.name), vec![]);
     }
     let hits = match sim.l2_flood(&client.id, "eth0") {
-        Ok(h) => h,
+        Ok(f) => f.hits,
         Err(crate::L2Miss::Unplugged) => return DhcpResult::fail(format!("{} is not cabled", client.name), vec![client.id.clone()]),
         Err(_) => return DhcpResult::fail(format!("{} eth0 is shut down", client.name), vec![client.id.clone()]),
     };

@@ -26,7 +26,7 @@
   <h3>DHCP pools</h3>
   {#each d.pools as p, i}
     <div class="pool">
-      <div class="head"><b>{p.name}</b><span class="mono muted">{p.net}/{p.prefix}</span>
+      <div class="head"><b>{p.name}</b><span class="mono muted">{p.net ? `${p.net}/${p.prefix}` : 'no network yet'}</span>
         <button class="linkbtn" aria-label="Remove pool" onclick={() => { d.pools.splice(i, 1); save(); }}>✕</button></div>
       <div class="small muted mono">
         {p.start || p.end ? `${p.start || 'first'} – ${p.end || 'last'}` : 'whole subnet'} · gw {p.gateway || '-'} · dns {p.dns || '-'}

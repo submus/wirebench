@@ -20,8 +20,14 @@ fn check_goals(network: netsim::Network, goals: Vec<netsim::lab::Goal>) -> Vec<n
 
 /// Run one command in a device's terminal.
 #[tauri::command]
-fn run_command(network: netsim::Network, dev_id: String, line: String) -> netsim::cli::Output {
-    netsim::run_command(&network, &dev_id, &line)
+fn run_command(network: netsim::Network, dev_id: String, line: String, session: netsim::cli::Session) -> netsim::cli::Output {
+    netsim::run_command(&network, &dev_id, &line, &session)
+}
+
+/// The ARP and MAC tables after a ping.
+#[tauri::command]
+fn learn(network: netsim::Network, tables: netsim::tables::Tables, src_id: String, dst_ip: String) -> netsim::tables::Tables {
+    netsim::learn(&network, &tables, &src_id, &dst_ip)
 }
 
 /// Read a topology file the user picked in the open dialog.
@@ -40,7 +46,7 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![ping, walkthrough, check_goals, run_command, read_text_file, write_text_file])
+        .invoke_handler(tauri::generate_handler![ping, walkthrough, check_goals, run_command, learn, read_text_file, write_text_file])
         .run(tauri::generate_context!())
         .expect("error while running Wirebench");
 }

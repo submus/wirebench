@@ -1,8 +1,8 @@
 // Per-device terminal: commands run in the Rust engine (crates/netsim/src/cli.rs);
 // this file keeps each device's scrollback and applies what a command changes
-// (a DHCP lease) and plays its packets on the canvas.
-import type { CliAnim, CliLine, CliOutput, Device, Lease, Network } from './types';
-import { app, dev, save, log, animate, flash } from './store.svelte';
+// (configuration, a DHCP lease, learned tables) and plays its packets on the canvas.
+import type { CliAnim, CliLine, CliOutput, CliSession, Device, Lease, Network } from './types';
+import { app, dev, learned, save, log, animate, flash } from './store.svelte';
 import { runCommand } from './engine';
 import { load as loadSteps, playThrough } from './sim.svelte';
 
@@ -14,12 +14,19 @@ export const term = $state({
   busy: false,
   /** Scrollback per device id. */
   screens: {} as Record<string, TermLine[]>,
+  /** Configuration mode per device id (see CliSession). */
+  modes: {} as Record<string, string>,
 });
 
 const history: string[] = [];
 export const getHistory = () => history;
 
-export const prompt = (d: Device) => `${d.name}${d.type === 'router' || d.type === 'switch' ? '#' : '>'}`;
+export function prompt(d: Device) {
+  if (d.type !== 'router' && d.type !== 'switch') return `${d.name}>`;
+  const mode = term.modes[d.id] ?? '';
+  const where = mode.startsWith('if:') ? '(config-if)' : mode.startsWith('pool:') ? '(config-dhcp)' : mode ? '(config)' : '';
+  return `${d.name}${where}#`;
+}
 
 export function openTerminal(id: string) {
   const d = dev(id);
@@ -63,6 +70,13 @@ export function releaseLease(d: Device) {
   log(`${d.name}: DHCP address released`);
 }
 
+/** Store a configuration typed in the terminal. It goes through save(), so undo takes it back. */
+function applyConfig(d: Device, c: NonNullable<CliOutput['device']>) {
+  const { name, ifaces, gw, routes, dhcp, dns, pools, records } = c;
+  Object.assign(d, { name, ifaces, gw, routes, dhcp, dns, pools, records });
+  save();
+}
+
 /** Run `line` on device `id`. With `quiet`, nothing is printed to the terminal (used by the DHCP switch in the inspector). */
 export async function exec(id: string, line: string, quiet = false) {
   const d = dev(id);
@@ -76,7 +90,11 @@ export async function exec(id: string, line: string, quiet = false) {
   term.busy = true;
   try {
     const net = $state.snapshot(app.net) as Network;
-    const out = await runCommand(net, id, line);
+    const session: CliSession = { mode: term.modes[id] ?? '', tables: $state.snapshot(learned.tables) as CliSession['tables'] };
+    const out = await runCommand(net, id, line, session);
+    if (out.mode !== undefined) term.modes[id] = out.mode;
+    if (out.device) applyConfig(d, out.device);
+    if (out.tables) learned.tables = out.tables;
     if (out.clear) { term.screens[id] = []; return; }
     if (out.lease) applyLease(d, out.lease);
     if (out.release) releaseLease(d);

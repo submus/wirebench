@@ -1,6 +1,6 @@
 // One API, two backends: the desktop app calls Rust through Tauri,
 // the browser build calls the same Rust code compiled to WebAssembly.
-import type { CliOutput, Goal, GoalResult, Network, PingResult, Walkthrough } from './types';
+import type { CliOutput, CliSession, Goal, GoalResult, Network, PingResult, Tables, Walkthrough } from './types';
 
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const engineName = isDesktop ? 'Rust engine (native)' : 'Rust engine (WebAssembly)';
@@ -44,14 +44,25 @@ export async function checkGoals(network: Network, goals: Goal[]): Promise<GoalR
 }
 
 /** Run one command in a device's terminal. */
-export async function runCommand(network: Network, devId: string, line: string): Promise<CliOutput> {
+export async function runCommand(network: Network, devId: string, line: string, session: CliSession): Promise<CliOutput> {
   const net = { devices: network.devices, links: network.links };
   if (isDesktop) {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<CliOutput>('run_command', { network: net, devId, line });
+    return invoke<CliOutput>('run_command', { network: net, devId, line, session });
   }
   const m = await loadWasm();
-  return JSON.parse(m.run_command(JSON.stringify(net), devId, line));
+  return JSON.parse(m.run_command(JSON.stringify(net), devId, line, JSON.stringify(session)));
+}
+
+/** The ARP and MAC tables after a ping from `srcId` to `dstIp`. */
+export async function learn(network: Network, tables: Tables, srcId: string, dstIp: string): Promise<Tables> {
+  const net = { devices: network.devices, links: network.links };
+  if (isDesktop) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<Tables>('learn', { network: net, tables, srcId, dstIp });
+  }
+  const m = await loadWasm();
+  return JSON.parse(m.learn(JSON.stringify(net), JSON.stringify(tables), srcId, dstIp));
 }
 
 /** Load the engine early so the first ping is instant. */
